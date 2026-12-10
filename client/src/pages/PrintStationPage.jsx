@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { printJobService, qzSecurityService } from '../api/services';
 import Button from '../components/ui/Button';
 import Panel from '../components/ui/Panel';
+import PageHeader from '../components/PageHeader';
 import Select from '../components/ui/Select';
 import { buildPrintHtmlForJob, createPrinterAdapter } from '../utils/printingService';
 import {
@@ -268,7 +269,7 @@ const PrintStationPage = () => {
   };
 
   const renderJobCard = (job, showActions = true) => (
-    <div key={job._id} className="rounded-2xl border border-brand-100 bg-white/85 p-4 shadow-sm">
+    <div key={job._id} className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <p className="text-sm font-bold text-slate-900">{job.documentType?.replaceAll('_', ' ')}</p>
@@ -298,19 +299,21 @@ const PrintStationPage = () => {
   );
 
   return (
-    <div className="space-y-5">
-      <Panel
+    <div className="space-y-6">
+      <PageHeader
         title="Print Station"
-        subtitle="Claims pending jobs, routes them to the configured printer, and records success or failure."
-        right={(
-          <div className="flex flex-wrap gap-2">
+        subtitle="Connect QZ Tray printers, route kitchen and counter tickets, and monitor print jobs."
+        right={
+          <>
+            <Button variant="neutral" onClick={fetchJobs}>Refresh</Button>
             <Button onClick={connectPrinters} disabled={connecting}>
               {connecting ? 'Connecting...' : adapter.isConnected() ? 'Reconnect Printers' : 'Connect Printers'}
             </Button>
-            <Button variant="secondary" onClick={fetchJobs}>Refresh Jobs</Button>
-          </div>
-        )}
-      >
+          </>
+        }
+      />
+
+      <Panel title="Printer Status & Routing">
         <div className="grid gap-3 lg:grid-cols-4">
           <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4">
             <p className="text-xs font-semibold uppercase text-emerald-700">Bridge</p>

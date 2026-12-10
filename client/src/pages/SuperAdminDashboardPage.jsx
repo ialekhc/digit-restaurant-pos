@@ -233,7 +233,7 @@ const SuperAdminDashboardPage = () => {
           <div className="hidden overflow-hidden rounded-2xl border border-brand-100 bg-white md:block">
             <div className="overflow-x-auto">
               <table className="w-full min-w-[760px] text-sm">
-                <thead className="bg-gradient-to-r from-brand-50 via-white to-secondary-50 text-left text-xs uppercase tracking-wide text-slate-500">
+                <thead className="bg-slate-50 text-left text-xs font-medium uppercase tracking-wider text-slate-500">
                   <tr>
                     <th className="px-4 py-3">Vendor</th>
                     <th className="px-4 py-3">Plan</th>

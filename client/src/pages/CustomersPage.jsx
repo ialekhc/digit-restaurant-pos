@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { customerService } from '../api/services';
 import { useAutoRefresh } from '../hooks/useAutoRefresh';
 import Panel from '../components/ui/Panel';
+import PageHeader from '../components/PageHeader';
 import Input from '../components/ui/Input';
 import Button from '../components/ui/Button';
 import { currency, formatDateTime } from '../utils/format';
@@ -18,6 +19,7 @@ const CustomersPage = () => {
   const [customers, setCustomers] = useState([]);
   const [form, setForm] = useState(defaultForm);
   const [editingId, setEditingId] = useState('');
+  const [showForm, setShowForm] = useState(false);
   const [history, setHistory] = useState(null);
   const [error, setError] = useState('');
 
@@ -55,6 +57,7 @@ const CustomersPage = () => {
 
       setEditingId('');
       setForm(defaultForm);
+      setShowForm(false);
       load();
     } catch (err) {
       setError(err.response?.data?.message || 'Unable to save customer');
@@ -63,6 +66,26 @@ const CustomersPage = () => {
 
   return (
     <div className="space-y-5">
+      <PageHeader
+        title="Customers"
+        subtitle="Manage guest profiles, loyalty points, and order history."
+        right={
+          <Button
+            type="button"
+            onClick={() => {
+              if (showForm && editingId) {
+                setEditingId('');
+                setForm(defaultForm);
+              }
+              setShowForm((prev) => !prev);
+            }}
+          >
+            {showForm ? 'Close Form' : '+ Add Customer'}
+          </Button>
+        }
+      />
+
+      {showForm ? (
       <Panel title={editingId ? 'Edit Customer' : 'Add Customer'}>
         <form className="grid gap-3 md:grid-cols-2 lg:grid-cols-3" onSubmit={submit}>
           <Input label="Name" value={form.name} onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))} />
@@ -72,18 +95,17 @@ const CustomersPage = () => {
           <Input label="Loyalty Points" type="number" value={form.loyaltyPoints} onChange={(e) => setForm((p) => ({ ...p, loyaltyPoints: e.target.value }))} />
 
           <div className="lg:col-span-3 flex gap-2">
-            <Button type="submit">{editingId ? 'Update Customer' : 'Add Customer'}</Button>
-            {editingId ? (
-              <Button type="button" variant="secondary" onClick={() => { setEditingId(''); setForm(defaultForm); }}>
-                Cancel
-              </Button>
-            ) : null}
+            <Button type="submit">{editingId ? 'Update Customer' : 'Save Customer'}</Button>
+            <Button type="button" variant="neutral" onClick={() => { setEditingId(''); setForm(defaultForm); setShowForm(false); }}>
+              Cancel
+            </Button>
           </div>
         </form>
         {error ? <p className="mt-2 text-sm text-rose-600">{error}</p> : null}
       </Panel>
+      ) : null}
 
-      <Panel title="Customer List">
+      <Panel title="Customer Directory">
         <div className="overflow-x-auto">
           <table className="table-ui">
             <thead className="bg-slate-100 text-left text-slate-600">
@@ -107,9 +129,11 @@ const CustomersPage = () => {
                   <td className="px-3 py-2">
                     <div className="flex flex-wrap gap-2">
                       <Button
-                        variant="secondary"
+                        variant="neutral"
+                        size="sm"
                         onClick={() => {
                           setEditingId(item._id);
+                          setShowForm(true);
                           setForm({
                             name: item.name,
                             phone: item.phone,

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { inventoryService, supplierService } from '../api/services';
 import { useAutoRefresh } from '../hooks/useAutoRefresh';
 import Panel from '../components/ui/Panel';
+import PageHeader from '../components/PageHeader';
 import Input from '../components/ui/Input';
 import Select from '../components/ui/Select';
 import Button from '../components/ui/Button';
@@ -54,6 +55,7 @@ const InventoryPage = () => {
   const [showLowStock, setShowLowStock] = useState(false);
   const [categoryFilter, setCategoryFilter] = useState('');
   const [timePeriod, setTimePeriod] = useState('today');
+  const [showForm, setShowForm] = useState(false);
   const [error, setError] = useState('');
 
   const load = async () => {
@@ -155,6 +157,7 @@ const InventoryPage = () => {
 
       setEditingId('');
       setForm(defaultForm);
+      setShowForm(false);
       load();
     } catch (err) {
       setError(err.response?.data?.message || 'Failed to save inventory item');
@@ -163,67 +166,26 @@ const InventoryPage = () => {
 
   return (
     <div className="space-y-5">
-      <section className="rounded-lg bg-slate-50 p-4 sm:p-5">
-        <h2 className="text-2xl font-bold text-slate-900">Inventory Dashboard</h2>
+      <PageHeader
+        title="Inventory"
+        subtitle="Monitor stock levels, expiring items, and supplier links."
+        right={
+          <Button
+            type="button"
+            onClick={() => {
+              if (showForm && editingId) {
+                setEditingId('');
+                setForm(defaultForm);
+              }
+              setShowForm((prev) => !prev);
+            }}
+          >
+            {showForm ? 'Close Form' : '+ Add Stock Item'}
+          </Button>
+        }
+      />
 
-        <div className="mt-5 rounded-lg bg-white p-4 shadow-sm ring-1 ring-slate-100">
-          <div className="grid gap-4 md:grid-cols-2">
-            <Select
-              label="Category Filter"
-              value={categoryFilter}
-              options={[{ label: 'All Categories', value: '' }, ...categories.map((category) => ({ label: category, value: category }))]}
-              onChange={(e) => setCategoryFilter(e.target.value)}
-            />
-            <Select
-              label="Time Period"
-              value={timePeriod}
-              options={[
-                { label: 'Today', value: 'today' },
-                { label: 'This Week', value: 'week' },
-                { label: 'This Month', value: 'month' },
-                { label: 'All Time', value: 'all' }
-              ]}
-              onChange={(e) => setTimePeriod(e.target.value)}
-            />
-          </div>
-        </div>
-
-        <div className="mt-6 grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
-          {categoryCards.map((card) => {
-            const inStock = card.outOfStock === 0;
-            return (
-              <article
-                key={card.category}
-                className={`min-h-44 rounded-lg bg-white p-5 shadow-sm ring-1 ring-slate-100 ${
-                  inStock ? 'border-b-4 border-b-emerald-500' : 'border-b-4 border-b-rose-500'
-                }`}
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <h3 className="text-lg font-semibold text-slate-700">{card.category}</h3>
-                  <span
-                    className={`rounded-full px-3 py-1 text-sm font-medium ${
-                      inStock ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'
-                    }`}
-                  >
-                    {inStock ? 'In Stock' : 'Out of Stock'}
-                  </span>
-                </div>
-                <p className="mt-5 text-4xl font-bold leading-none text-slate-950">
-                  {card.total} <span className="align-baseline text-base font-normal text-slate-500">items</span>
-                </p>
-                {!inStock ? (
-                  <p className="mt-5 text-base font-medium text-rose-600">
-                    {card.outOfStock} {card.outOfStock === 1 ? 'item' : 'items'} out of stock
-                  </p>
-                ) : null}
-              </article>
-            );
-          })}
-        </div>
-
-        {!categoryCards.length ? <p className="mt-4 rounded-lg bg-slate-50 p-4 text-sm text-slate-500">No inventory categories found.</p> : null}
-      </section>
-
+      {showForm ? (
       <Panel title={editingId ? 'Edit Inventory Item' : 'Add Inventory Item'}>
         <form className="grid gap-3 md:grid-cols-2 lg:grid-cols-4" onSubmit={onSubmit}>
           <Input label="Name" value={form.name} onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))} />
@@ -243,15 +205,63 @@ const InventoryPage = () => {
           <Input label="Expiry Date" type="date" value={form.expiryDate} onChange={(e) => setForm((p) => ({ ...p, expiryDate: e.target.value }))} />
 
           <div className="lg:col-span-4 flex gap-2">
-            <Button type="submit">{editingId ? 'Update Item' : 'Add Item'}</Button>
-            {editingId ? (
-              <Button type="button" variant="secondary" onClick={() => { setEditingId(''); setForm(defaultForm); }}>
-                Cancel
-              </Button>
-            ) : null}
+            <Button type="submit">{editingId ? 'Update Item' : 'Save Item'}</Button>
+            <Button type="button" variant="neutral" onClick={() => { setEditingId(''); setForm(defaultForm); setShowForm(false); }}>
+              Cancel
+            </Button>
           </div>
         </form>
         {error ? <p className="mt-2 text-sm text-rose-600">{error}</p> : null}
+      </Panel>
+      ) : null}
+
+      <Panel title="Stock Summary">
+        <div className="mb-4 grid gap-3 md:grid-cols-2">
+          <Select
+            label="Category Filter"
+            value={categoryFilter}
+            options={[{ label: 'All Categories', value: '' }, ...categories.map((category) => ({ label: category, value: category }))]}
+            onChange={(e) => setCategoryFilter(e.target.value)}
+          />
+          <Select
+            label="Time Period"
+            value={timePeriod}
+            options={[
+              { label: 'Today', value: 'today' },
+              { label: 'This Week', value: 'week' },
+              { label: 'This Month', value: 'month' },
+              { label: 'All Time', value: 'all' }
+            ]}
+            onChange={(e) => setTimePeriod(e.target.value)}
+          />
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          {categoryCards.map((card) => {
+            const inStock = card.outOfStock === 0;
+            return (
+              <article
+                key={card.category}
+                className="rounded-xl border border-slate-200 bg-slate-50/50 p-4"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <h3 className="text-sm font-semibold text-slate-800">{card.category}</h3>
+                  <StatusBadge value={inStock ? 'OK' : 'LOW'} />
+                </div>
+                <p className="mt-2.5 text-2xl font-semibold text-slate-900 tabular-nums">
+                  {card.total} <span className="text-xs font-normal text-slate-500">items</span>
+                </p>
+                {!inStock ? (
+                  <p className="mt-1 text-xs font-medium text-rose-600">
+                    {card.outOfStock} out of stock
+                  </p>
+                ) : null}
+              </article>
+            );
+          })}
+        </div>
+
+        {!categoryCards.length ? <p className="py-4 text-center text-sm text-slate-400">No inventory categories found.</p> : null}
       </Panel>
 
       <Panel
@@ -327,9 +337,11 @@ const InventoryPage = () => {
                   <td className="px-3 py-2">
                     <div className="flex gap-2">
                       <Button
-                        variant="secondary"
+                        variant="neutral"
+                        size="sm"
                         onClick={() => {
                           setEditingId(item._id);
+                          setShowForm(true);
                           setForm({
                             name: item.name,
                             category: item.category,
@@ -380,10 +392,11 @@ const InventoryPage = () => {
               </div>
               <div className="mt-3 flex gap-2">
                 <Button
-                  variant="secondary"
+                  variant="neutral"
                   size="sm"
                   onClick={() => {
                     setEditingId(item._id);
+                    setShowForm(true);
                     setForm({
                       name: item.name,
                       category: item.category,

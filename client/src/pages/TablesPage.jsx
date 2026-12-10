@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { API_BASE_URL } from '../api/axios';
 import { orderService, tableService } from '../api/services';
 import Panel from '../components/ui/Panel';
+import PageHeader from '../components/PageHeader';
 import Input from '../components/ui/Input';
 import Select from '../components/ui/Select';
 import Button from '../components/ui/Button';
@@ -139,6 +140,8 @@ const TablesPage = () => {
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [tableSearchQuery, setTableSearchQuery] = useState('');
   const [tableSortBy, setTableSortBy] = useState('status-asc');
+  const [showTableForm, setShowTableForm] = useState(false);
+  const [showTransferPanel, setShowTransferPanel] = useState(false);
   const canManageTables = hasAnyPermission([PERMISSIONS.TABLE_MANAGE]);
   const canPlaceOrders = hasAnyPermission([PERMISSIONS.ORDER_CREATE]);
   const canTransferTables = hasAnyPermission([PERMISSIONS.ORDER_TRANSFER]);
@@ -423,6 +426,7 @@ const TablesPage = () => {
 
   const editTable = (table) => {
     setEditingId(table._id);
+    setShowTableForm(true);
     setForm({
       tableNumber: table.tableNumber,
       seatingCapacity: table.seatingCapacity,
@@ -443,9 +447,58 @@ const TablesPage = () => {
 
   return (
     <div className="space-y-5">
-      {canManageTables ? (
+      <PageHeader
+        title="Tables"
+        subtitle="Select a table to take an order, view active orders, or update status."
+        right={
+          <>
+            {canTransferTables ? (
+              <Button
+                type="button"
+                variant={showTransferPanel ? 'secondary' : 'neutral'}
+                onClick={() => setShowTransferPanel((prev) => !prev)}
+              >
+                {showTransferPanel ? 'Close Transfer' : 'Transfer Table'}
+              </Button>
+            ) : null}
+            {canManageTables ? (
+              <>
+                <Button type="button" variant="neutral" onClick={onAdd10Tables} disabled={bulkAdding}>
+                  {bulkAdding ? 'Adding...' : '+10 Tables'}
+                </Button>
+                <Button
+                  type="button"
+                  onClick={() => {
+                    if (showTableForm && editingId) {
+                      setEditingId('');
+                      setForm(defaultForm);
+                    }
+                    setShowTableForm((prev) => !prev);
+                  }}
+                >
+                  {showTableForm ? 'Close Form' : '+ Add Table'}
+                </Button>
+              </>
+            ) : null}
+          </>
+        }
+      />
+
+      {error ? (
+        <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700">
+          {error}
+        </div>
+      ) : null}
+
+      {canManageTables && showTableForm ? (
         <Panel title={editingId ? 'Edit Table' : 'Add Table'}>
-          <form className="grid gap-3 md:grid-cols-3" onSubmit={onSubmit}>
+          <form
+            className="grid gap-3 md:grid-cols-3"
+            onSubmit={async (e) => {
+              await onSubmit(e);
+              setShowTableForm(false);
+            }}
+          >
             <Input label="Table Number" value={form.tableNumber} onChange={(e) => setForm((p) => ({ ...p, tableNumber: e.target.value }))} />
             <Input label="Seating Capacity" type="number" min={1} value={form.seatingCapacity} onChange={(e) => setForm((p) => ({ ...p, seatingCapacity: e.target.value }))} />
             <Select
@@ -454,84 +507,68 @@ const TablesPage = () => {
               value={form.status}
               onChange={(e) => setForm((p) => ({ ...p, status: e.target.value }))}
             />
-            <div className="md:col-span-3 flex gap-2">
-              <Button type="submit">{editingId ? 'Update Table' : 'Add Table'}</Button>
-              {editingId ? (
-                <Button type="button" variant="secondary" onClick={() => { setEditingId(''); setForm(defaultForm); }}>
-                  Cancel
-                </Button>
-              ) : null}
+            <div className="flex gap-2 md:col-span-3">
+              <Button type="submit">{editingId ? 'Update Table' : 'Save Table'}</Button>
+              <Button
+                type="button"
+                variant="neutral"
+                onClick={() => {
+                  setEditingId('');
+                  setForm(defaultForm);
+                  setShowTableForm(false);
+                }}
+              >
+                Cancel
+              </Button>
             </div>
           </form>
-          {error ? <p className="mt-2 text-sm text-rose-600">{error}</p> : null}
         </Panel>
-      ) : (
-        <Panel title="Table Service">
-          <p className="text-sm text-slate-600">
-            Select a table below to view its orders or create a new order.
-          </p>
-          {error ? <p className="mt-2 text-sm text-rose-600">{error}</p> : null}
-        </Panel>
-      )}
+      ) : null}
 
-      <Panel
-        title="Table List"
-        right={
-          canManageTables ? (
-            <Button onClick={onAdd10Tables} disabled={bulkAdding}>
-              {bulkAdding ? 'Adding...' : 'Add 10 Tables'}
-            </Button>
-          ) : null
-        }
-      >
-        <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          {TABLE_STATUSES.map((status) => (
-            <div key={status} className={`rounded-xl border px-3 py-2 ${statusRowClass[status] || 'border-slate-200 bg-white'}`}>
-              <p className="text-xs font-semibold uppercase text-slate-600">{status}</p>
-              <p className="text-lg font-bold text-slate-800">{statusCounts[status] || 0}</p>
-            </div>
-          ))}
+      <Panel>
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap gap-1.5">
+            {['ALL', ...TABLE_STATUSES].map((status) => {
+              const isActive = statusFilter === status;
+              const count = status === 'ALL' ? tables.length : statusCounts[status] || 0;
+              return (
+                <button
+                  key={status}
+                  type="button"
+                  onClick={() => setStatusFilter(status)}
+                  className={`rounded-full px-3 py-1.5 text-xs font-medium transition ${
+                    isActive
+                      ? 'bg-slate-900 text-white'
+                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                  }`}
+                >
+                  {statusFilterLabels[status]} ({count})
+                </button>
+              );
+            })}
+          </div>
+
+          <span className="text-xs text-slate-500">
+            Showing {visibleTables.length} of {tables.length}
+          </span>
         </div>
 
-        <div className="mb-4 flex flex-wrap gap-2">
-          {['ALL', ...TABLE_STATUSES].map((status) => {
-            const isActive = statusFilter === status;
-            const count = status === 'ALL' ? tables.length : statusCounts[status] || 0;
-            return (
-              <Button
-                key={status}
-                type="button"
-                variant={isActive ? 'primary' : 'secondary'}
-                className="min-w-[110px] justify-center"
-                onClick={() => setStatusFilter(status)}
-              >
-                {statusFilterLabels[status]} ({count})
-              </Button>
-            );
-          })}
-        </div>
-
-        <div className="mb-3 grid gap-3 md:grid-cols-[minmax(0,1fr)_minmax(240px,340px)]">
+        <div className="mb-4 grid gap-3 sm:grid-cols-[minmax(0,1fr)_220px]">
           <Input
-            label="Search Tables"
             type="search"
-            placeholder="Search by table number, status, capacity, or active orders"
+            placeholder="Search table number..."
             value={tableSearchQuery}
             onChange={(e) => setTableSearchQuery(e.target.value)}
           />
           <Select
-            label="Sort / Filter Tables"
             options={tableAlphabetOptions.concat(tableSortOptions)}
             value={tableSortBy}
             onChange={(e) => setTableSortBy(e.target.value)}
           />
         </div>
-        <p className="mb-4 text-xs text-slate-500" aria-live="polite">
-          Showing {visibleTables.length} of {tables.length} tables
-        </p>
 
-        {canTransferTables ? (
-          <div className="mb-4 rounded-2xl border border-brand-200 bg-brand-50 p-4">
+        {canTransferTables && showTransferPanel ? (
+          <div className="mb-5 rounded-xl border border-brand-200 bg-brand-50/60 p-4">
             <h4 className="text-sm font-semibold text-brand-900">Transfer Table</h4>
             <p className="mt-1 text-xs text-brand-800">
               Choose particular food, drink, or smoke items—or select all items—to move between tables.
@@ -705,28 +742,28 @@ const TablesPage = () => {
           </div>
         ) : null}
 
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {visibleTables.map((item) => (
             <article
               key={item._id}
-              className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition hover:shadow-md"
+              className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm transition hover:border-slate-300"
             >
-              <div className={`h-1.5 bg-gradient-to-r ${statusAccentClass[item.status] || 'from-slate-400 to-slate-300'}`} />
-              <div className="space-y-3 p-4">
+              <div className={`h-1 bg-gradient-to-r ${statusAccentClass[item.status] || 'from-slate-300 to-slate-300'}`} />
+              <div className="space-y-3.5 p-4">
                 <div className="flex items-start justify-between gap-3">
                   <div>
-                    <p className="text-2xl font-black leading-none text-slate-950">{item.tableNumber}</p>
-                    <p className="mt-1 text-xs font-semibold text-slate-500">
-                      {item.seatingCapacity} guests · {activeOrderCountByTable[item._id] || 0} active order{(activeOrderCountByTable[item._id] || 0) === 1 ? '' : 's'}
+                    <p className="text-xl font-semibold leading-none text-slate-900">{item.tableNumber}</p>
+                    <p className="mt-1.5 text-xs text-slate-500">
+                      {item.seatingCapacity} seats · {activeOrderCountByTable[item._id] || 0} active
                     </p>
                   </div>
                   <div className="flex flex-col items-end gap-2">
                     <StatusBadge value={item.status} />
                     {canManageTables ? (
-                      <div className="flex gap-1.5">
+                      <div className="flex gap-1">
                         <button
                           type="button"
-                          className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-brand-200 bg-brand-50 text-brand-700 transition hover:bg-brand-100"
+                          className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-500 transition hover:bg-slate-50 hover:text-slate-900"
                           title={`Edit ${item.tableNumber}`}
                           aria-label={`Edit ${item.tableNumber}`}
                           onClick={() => editTable(item)}
@@ -735,7 +772,7 @@ const TablesPage = () => {
                         </button>
                         <button
                           type="button"
-                          className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-rose-200 bg-rose-50 text-rose-700 transition hover:bg-rose-100"
+                          className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-500 transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600"
                           title={`Delete ${item.tableNumber}`}
                           aria-label={`Delete ${item.tableNumber}`}
                           onClick={() => deleteTable(item)}
@@ -751,13 +788,13 @@ const TablesPage = () => {
                   <div className="grid grid-cols-2 gap-2">
                     <Link
                       to={`/orders?table=${item._id}&tableNumber=${encodeURIComponent(item.tableNumber)}`}
-                      className="inline-flex items-center justify-center rounded-xl bg-sky-600 px-3 py-2.5 text-sm font-bold text-white transition hover:bg-sky-700"
+                      className="inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 transition hover:bg-slate-50"
                     >
                       View Orders
                     </Link>
                     <Link
                       to={`/orders/create?table=${item._id}&tableNumber=${encodeURIComponent(item.tableNumber)}`}
-                      className="inline-flex items-center justify-center rounded-xl bg-emerald-600 px-3 py-2.5 text-sm font-bold text-white transition hover:bg-emerald-700"
+                      className="inline-flex items-center justify-center rounded-lg bg-brand-600 px-3 py-2 text-xs font-medium text-white transition hover:bg-brand-700"
                     >
                       New Order
                     </Link>

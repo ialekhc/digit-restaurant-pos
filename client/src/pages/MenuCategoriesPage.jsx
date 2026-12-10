@@ -5,6 +5,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { categoryService } from '../api/services';
 import { useAutoRefresh } from '../hooks/useAutoRefresh';
 import Panel from '../components/ui/Panel';
+import PageHeader from '../components/PageHeader';
 import Input from '../components/ui/Input';
 import Button from '../components/ui/Button';
 
@@ -31,6 +32,7 @@ const MenuCategoriesPage = () => {
   const [categories, setCategories] = useState([]);
   const [editingId, setEditingId] = useState('');
   const [activeMenuType, setActiveMenuType] = useState('FOOD');
+  const [showForm, setShowForm] = useState(false);
   const [error, setError] = useState('');
 
   const {
@@ -89,82 +91,109 @@ const MenuCategoriesPage = () => {
 
   return (
     <div className="space-y-5">
-      <Panel title="Category Type" subtitle="Manage categories separately for food, drinks, smoke, and combo platter items">
-        <div className="flex flex-wrap gap-2">
-          {categoryTabs.map((tab) => (
-            <Button
-              key={tab.value}
-              variant={activeMenuType === tab.value ? 'primary' : 'secondary'}
-              onClick={() => {
-                setActiveMenuType(tab.value);
-                setEditingId('');
-                reset(defaults);
-              }}
-            >
-              {tab.label}
-            </Button>
-          ))}
-        </div>
-        {activeMenuType === 'DRINK' ? (
-          <div className="mt-4 rounded-xl border border-sky-200 bg-sky-50/70 p-4">
-            <p className="text-sm font-semibold text-sky-900">Recommended drink subcategories</p>
-            <p className="mt-1 text-sm text-sky-800">Use professional drink grouping like Hot Beverages, Cold Beverages, and Liquors.</p>
-            <div className="mt-3 flex flex-wrap gap-2">
-              {drinkPresetCategories.map((item) => (
-                <span key={item.name} className="rounded-full bg-white px-3 py-1 text-xs font-semibold text-sky-700 ring-1 ring-sky-200">
-                  {item.name}
-                </span>
-              ))}
-            </div>
-            <div className="mt-4">
-              <Button type="button" variant="success" onClick={createDrinkPresets}>
-                Create Drink Presets
-              </Button>
-            </div>
-          </div>
-        ) : null}
-      </Panel>
-
-      <Panel title={editingId ? 'Edit Category' : 'Create Category'}>
-        <form className="grid gap-3 md:grid-cols-2" onSubmit={handleSubmit(onSubmit)}>
-          <Input label="Name" {...register('name')} error={errors.name?.message} />
-          <Input label="Description" {...register('description')} error={errors.description?.message} />
-          <div className="md:col-span-2 flex gap-2">
-            <Button type="submit" disabled={isSubmitting}>{editingId ? 'Update Category' : 'Create Category'}</Button>
-            {editingId ? (
-              <Button type="button" variant="secondary" onClick={() => { setEditingId(''); reset(defaults); }}>
-                Cancel
+      <PageHeader
+        title="Menu Categories"
+        subtitle="Organize categories for food, drinks, smoke, and combo platters."
+        right={
+          <>
+            {activeMenuType === 'DRINK' ? (
+              <Button type="button" variant="neutral" onClick={createDrinkPresets}>
+                + Drink Presets
               </Button>
             ) : null}
-          </div>
-        </form>
-        {error ? <p className="mt-2 text-sm text-rose-600">{error}</p> : null}
-      </Panel>
+            <Button
+              type="button"
+              onClick={() => {
+                if (showForm && editingId) {
+                  setEditingId('');
+                  reset(defaults);
+                }
+                setShowForm((prev) => !prev);
+              }}
+            >
+              {showForm ? 'Close Form' : '+ Add Category'}
+            </Button>
+          </>
+        }
+      />
 
-      <Panel title="Categories" subtitle={`Showing ${activeMenuType.toLowerCase()} categories`}>
+      <div className="inline-flex flex-wrap gap-1 rounded-lg bg-slate-200/70 p-1">
+        {categoryTabs.map((tab) => (
+          <button
+            key={tab.value}
+            type="button"
+            onClick={() => {
+              setActiveMenuType(tab.value);
+              setEditingId('');
+              reset(defaults);
+            }}
+            className={`rounded-md px-3.5 py-1.5 text-sm font-medium transition ${
+              activeMenuType === tab.value
+                ? 'bg-white text-slate-900 shadow-xs'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
+      {showForm ? (
+        <Panel title={editingId ? 'Edit Category' : 'Add Category'}>
+          <form
+            className="grid gap-3 md:grid-cols-2"
+            onSubmit={handleSubmit(async (values) => {
+              await onSubmit(values);
+              setShowForm(false);
+            })}
+          >
+            <Input label="Name" {...register('name')} error={errors.name?.message} />
+            <Input label="Description" {...register('description')} error={errors.description?.message} />
+            <div className="flex gap-2 md:col-span-2">
+              <Button type="submit" disabled={isSubmitting}>{editingId ? 'Update Category' : 'Save Category'}</Button>
+              <Button
+                type="button"
+                variant="neutral"
+                onClick={() => {
+                  setEditingId('');
+                  reset(defaults);
+                  setShowForm(false);
+                }}
+              >
+                Cancel
+              </Button>
+            </div>
+          </form>
+          {error ? <p className="mt-2 text-sm text-rose-600">{error}</p> : null}
+        </Panel>
+      ) : null}
+
+      <Panel title="Categories" subtitle={`Showing ${activeMenuType.toLowerCase().replace('_', ' ')} categories`}>
         <div className="overflow-x-auto">
           <table className="table-ui">
-            <thead className="bg-slate-100 text-left text-slate-600">
+            <thead>
               <tr>
-                <th className="px-3 py-2">Name</th>
-                <th className="px-3 py-2">Description</th>
-                <th className="px-3 py-2">Type</th>
-                <th className="px-3 py-2">Actions</th>
+                <th>Name</th>
+                <th>Description</th>
+                <th>Type</th>
+                <th className="text-right">Actions</th>
               </tr>
             </thead>
             <tbody>
               {categories.map((item) => (
-                <tr key={item._id} className="border-b border-slate-100">
-                  <td className="px-3 py-2 font-medium text-slate-800">{item.name}</td>
-                  <td className="px-3 py-2">{item.description || '-'}</td>
-                  <td className="px-3 py-2">{item.menuType || 'FOOD'}</td>
-                  <td className="px-3 py-2">
-                    <div className="flex gap-2">
+                <tr key={item._id}>
+                  <td className="font-medium text-slate-900">{item.name}</td>
+                  <td>{item.description || '-'}</td>
+                  <td>{item.menuType || 'FOOD'}</td>
+                  <td>
+                    <div className="flex justify-end gap-2">
                       <Button
                         type="button"
-                        variant="secondary"
+                        variant="neutral"
+                        size="sm"
                         onClick={() => {
                           setEditingId(item._id);
+                          setShowForm(true);
                           reset({ name: item.name, description: item.description || '' });
                         }}
                       >
@@ -172,7 +201,8 @@ const MenuCategoriesPage = () => {
                       </Button>
                       <Button
                         type="button"
-                        variant="danger"
+                        variant="dangerOutline"
+                        size="sm"
                         onClick={async () => {
                           if (!window.confirm('Delete this category?')) return;
                           await categoryService.remove(item._id);
@@ -187,6 +217,9 @@ const MenuCategoriesPage = () => {
               ))}
             </tbody>
           </table>
+          {!categories.length ? (
+            <p className="py-8 text-center text-sm text-slate-400">No categories yet.</p>
+          ) : null}
         </div>
       </Panel>
     </div>

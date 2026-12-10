@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { categoryService, menuService } from '../api/services';
 import Panel from '../components/ui/Panel';
+import PageHeader from '../components/PageHeader';
 import Input from '../components/ui/Input';
 import Select from '../components/ui/Select';
 import Button from '../components/ui/Button';
@@ -109,6 +110,8 @@ const MenuItemsPage = ({ menuType = 'FOOD' }) => {
   const [importSummary, setImportSummary] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState('name-asc');
+  const [showItemForm, setShowItemForm] = useState(false);
+  const [showImportPanel, setShowImportPanel] = useState(false);
 
   const canManageMenu = hasAnyPermission([PERMISSIONS.MENU_CREATE, PERMISSIONS.MENU_UPDATE]);
   const config = menuTypeConfig[menuType] || menuTypeConfig.FOOD;
@@ -329,6 +332,37 @@ const MenuItemsPage = ({ menuType = 'FOOD' }) => {
 
   return (
     <div className="space-y-5">
+      <PageHeader
+        title={config.pageTitle}
+        subtitle={config.listSubtitle}
+        right={
+          canManageMenu ? (
+            <>
+              <Button
+                type="button"
+                variant={showImportPanel ? 'secondary' : 'neutral'}
+                onClick={() => setShowImportPanel((prev) => !prev)}
+              >
+                {showImportPanel ? 'Close Import' : 'Import Excel'}
+              </Button>
+              <Button
+                type="button"
+                onClick={() => {
+                  if (showItemForm && editingId) {
+                    setEditingId('');
+                    setForm(emptyForm);
+                  }
+                  setShowItemForm((prev) => !prev);
+                }}
+              >
+                {showItemForm ? 'Close Form' : `+ Add ${config.itemLabel}`}
+              </Button>
+            </>
+          ) : null
+        }
+      />
+
+      {canManageMenu && showImportPanel ? (
       <Panel
         title={config.importTitle}
         subtitle={config.importSubtitle}
@@ -388,7 +422,9 @@ const MenuItemsPage = ({ menuType = 'FOOD' }) => {
           </div>
         ) : null}
       </Panel>
+      ) : null}
 
+      {canManageMenu && showItemForm ? (
       <Panel
         title={editingId ? config.editTitle : config.createTitle}
         right={<span className="rounded-full bg-brand-50 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-brand-700">{config.badgeText}</span>}
@@ -440,17 +476,16 @@ const MenuItemsPage = ({ menuType = 'FOOD' }) => {
             <Button type="submit" disabled={!canManageMenu}>
               {editingId ? 'Update Item' : `Create ${config.itemLabel} Item`}
             </Button>
-            {editingId ? (
-              <Button type="button" variant="secondary" onClick={() => { setEditingId(''); setForm(emptyForm); }}>
-                Cancel
-              </Button>
-            ) : null}
+            <Button type="button" variant="neutral" onClick={() => { setEditingId(''); setForm(emptyForm); setShowItemForm(false); }}>
+              Cancel
+            </Button>
           </div>
         </form>
         {error ? <p className="mt-2 text-sm text-rose-600">{error}</p> : null}
       </Panel>
+      ) : null}
 
-      <Panel title={config.pageTitle} subtitle={config.listSubtitle}>
+      <Panel>
         <div className="mb-4 grid gap-3 md:grid-cols-[minmax(0,1fr)_minmax(220px,320px)] md:items-end">
           <Input
             label={`Search ${config.pageTitle}`}
@@ -507,9 +542,11 @@ const MenuItemsPage = ({ menuType = 'FOOD' }) => {
                     {canManageMenu ? (
                       <div className="flex gap-2">
                         <Button
-                          variant="secondary"
+                          variant="neutral"
+                          size="sm"
                           onClick={() => {
                             setEditingId(item._id);
+                            setShowItemForm(true);
                             setForm({
                               name: item.name,
                               category: item.category?._id || '',

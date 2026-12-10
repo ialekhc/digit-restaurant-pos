@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { userService, vendorService } from '../api/services';
 import Panel from '../components/ui/Panel';
+import PageHeader from '../components/PageHeader';
 import Input from '../components/ui/Input';
 import Select from '../components/ui/Select';
 import Button from '../components/ui/Button';
@@ -96,6 +97,7 @@ const UsersPage = () => {
   const [sortBy, setSortBy] = useState('createdAt');
   const [sortDirection, setSortDirection] = useState('desc');
   const [editing, setEditing] = useState(null);
+  const [showForm, setShowForm] = useState(false);
   const [error, setError] = useState('');
   const isVendorOwner = user?.role === 'RESTAURANT_OWNER';
   const canChooseVendor = user?.role === 'SUPER_ADMIN';
@@ -178,6 +180,7 @@ const UsersPage = () => {
 
       reset(defaultValues);
       setEditing(null);
+      setShowForm(false);
       fetchUsers();
     } catch (err) {
       setError(err.response?.data?.message || 'Unable to save user');
@@ -186,6 +189,7 @@ const UsersPage = () => {
 
   const startEdit = (item) => {
     setEditing(item);
+    setShowForm(true);
     const fallbackRole = roleOptions[0]?.value || 'WAITER';
     reset({
       name: item.name,
@@ -236,6 +240,25 @@ const UsersPage = () => {
 
   return (
     <div className="space-y-5">
+      <PageHeader
+        title={isVendorOwner ? 'My Staff' : 'Staff & Users'}
+        subtitle={isVendorOwner ? 'Manage staff accounts and roles for your restaurant.' : 'Manage user accounts, roles, and access.'}
+        right={
+          <Button
+            type="button"
+            onClick={() => {
+              if (showForm && editing) {
+                setEditing(null);
+                reset(defaultValues);
+              }
+              setShowForm((prev) => !prev);
+            }}
+          >
+            {showForm ? 'Close Form' : '+ Add User'}
+          </Button>
+        }
+      />
+
       {isVendorOwner ? (
         <div className="grid gap-3 md:grid-cols-3">
           <div className="app-card p-4">
@@ -256,6 +279,7 @@ const UsersPage = () => {
         </div>
       ) : null}
 
+      {showForm ? (
       <Panel
         title={editing ? 'Edit User' : isVendorOwner ? 'Create Vendor User' : 'Create User'}
         subtitle={isVendorOwner ? 'Create and manage staff accounts for your vendor only' : 'Manage staff accounts and roles'}
@@ -279,23 +303,23 @@ const UsersPage = () => {
           />
 
           <div className="md:col-span-2 lg:col-span-3 flex gap-2">
-            <Button type="submit" disabled={isSubmitting}>{editing ? 'Update User' : 'Create User'}</Button>
-            {editing ? (
-              <Button
-                type="button"
-                variant="secondary"
-                onClick={() => {
-                  setEditing(null);
-                  reset(defaultValues);
-                }}
-              >
-                Cancel Edit
-              </Button>
-            ) : null}
+            <Button type="submit" disabled={isSubmitting}>{editing ? 'Update User' : 'Save User'}</Button>
+            <Button
+              type="button"
+              variant="neutral"
+              onClick={() => {
+                setEditing(null);
+                reset(defaultValues);
+                setShowForm(false);
+              }}
+            >
+              Cancel
+            </Button>
           </div>
         </form>
         {error ? <p className="mt-2 text-sm text-rose-600">{error}</p> : null}
       </Panel>
+      ) : null}
 
       <Panel
         title={isVendorOwner ? 'My Vendor Users' : 'User List'}

@@ -1,46 +1,52 @@
 import { useEffect, useMemo, useState } from 'react';
-import { NavLink } from 'react-router-dom';
+import { NavLink, useLocation } from 'react-router-dom';
 import { planService } from '../api/services';
 import { FEATURE_KEYS, PERMISSIONS } from '../utils/constants';
 import { usePermissions } from '../hooks/usePermissions';
 import { getReceiptSettings, RECEIPT_SETTINGS_EVENT, RECEIPT_SETTINGS_KEY } from '../utils/receiptSettings';
 
 const navItems = [
+  // Super Admin
   { path: '/super-admin/dashboard', label: 'Dashboard', icon: 'dashboard', group: 'Super Admin', anyPermissions: [PERMISSIONS.PLATFORM_VIEW] },
   { path: '/super-admin/vendors', label: 'Vendors', icon: 'vendors', group: 'Super Admin', anyPermissions: [PERMISSIONS.PLATFORM_RESTAURANTS_MANAGE] },
   { path: '/super-admin/subscriptions', label: 'Subscriptions', icon: 'subscription', group: 'Super Admin', anyPermissions: [PERMISSIONS.PLATFORM_SUBSCRIPTIONS_MANAGE] },
   { path: '/super-admin/plans', label: 'Plans & Features', icon: 'plans', group: 'Super Admin', anyPermissions: [PERMISSIONS.PLATFORM_SUBSCRIPTIONS_MANAGE] },
   { path: '/super-admin/users', label: 'Users', icon: 'users', group: 'Super Admin', anyPermissions: [PERMISSIONS.PLATFORM_VIEW] },
   { path: '/super-admin/settings', label: 'Settings', icon: 'settings', group: 'Super Admin', anyPermissions: [PERMISSIONS.PLATFORM_VIEW] },
-  { path: '/dashboard', label: 'Dashboard', icon: 'dashboard', group: 'Overview', anyPermissions: [PERMISSIONS.DASHBOARD_VIEW], featureKey: FEATURE_KEYS.DASHBOARD_OVERVIEW },
-  { path: '/orders', label: 'Orders', icon: 'orders', group: 'Operations', anyPermissions: [PERMISSIONS.ORDER_VIEW, PERMISSIONS.KITCHEN_VIEW_ORDERS], featureKey: FEATURE_KEYS.ORDER_HISTORY },
-  { path: '/orders/create', label: 'Create Order', icon: 'create', group: 'Operations', anyPermissions: [PERMISSIONS.ORDER_CREATE], featureKey: FEATURE_KEYS.ORDER_HISTORY },
-  { path: '/kitchen', label: 'Kitchen Display', icon: 'kitchen', group: 'Operations', anyPermissions: [PERMISSIONS.KITCHEN_VIEW_ORDERS], featureKey: FEATURE_KEYS.KITCHEN_DISPLAY_SYSTEM },
-  { path: '/bar', label: 'Bar Display', icon: 'bar', group: 'Operations', anyPermissions: [PERMISSIONS.KITCHEN_VIEW_ORDERS], featureKey: FEATURE_KEYS.KITCHEN_DISPLAY_SYSTEM },
-  { path: '/smoke-display', label: 'Smoke Display', icon: 'smoke', group: 'Operations', anyPermissions: [PERMISSIONS.KITCHEN_VIEW_ORDERS], featureKey: FEATURE_KEYS.KITCHEN_DISPLAY_SYSTEM },
-  { path: '/print-station', label: 'Print Station', icon: 'printer', group: 'Operations', anyPermissions: [PERMISSIONS.KITCHEN_VIEW_ORDERS, PERMISSIONS.PAYMENT_VIEW, PERMISSIONS.ORDER_VIEW], featureKey: FEATURE_KEYS.KITCHEN_DISPLAY_SYSTEM },
-  { path: '/billing', label: 'Billing', icon: 'billing', group: 'Billing', anyPermissions: [PERMISSIONS.PAYMENT_VIEW, PERMISSIONS.PAYMENT_COLLECT], featureKey: FEATURE_KEYS.BASIC_BILLING },
-  { path: '/purchase-in', label: 'Purchase In', icon: 'purchaseIn', group: 'Billing', anyPermissions: [PERMISSIONS.PURCHASE_VIEW, PERMISSIONS.PURCHASE_CREATE], featureKey: FEATURE_KEYS.INVENTORY_MANAGEMENT },
-  { path: '/purchase-out', label: 'Purchase Out', icon: 'purchaseOut', group: 'Billing', anyPermissions: [PERMISSIONS.PURCHASE_VIEW, PERMISSIONS.PURCHASE_CREATE], featureKey: FEATURE_KEYS.INVENTORY_MANAGEMENT },
-  { path: '/tables', label: 'Tables', icon: 'tables', group: 'Restaurant Setup', anyPermissions: [PERMISSIONS.TABLE_VIEW], featureKey: FEATURE_KEYS.TABLE_MANAGEMENT },
-  { path: '/menu/categories', label: 'Menu Categories', icon: 'categories', group: 'Restaurant Setup', anyPermissions: [PERMISSIONS.MENU_VIEW], featureKey: FEATURE_KEYS.CATEGORY_MANAGEMENT },
-  { path: '/menu/items', label: 'Menu Items', icon: 'menu', group: 'Restaurant Setup', anyPermissions: [PERMISSIONS.MENU_VIEW], featureKey: FEATURE_KEYS.MENU_MANAGEMENT },
-  { path: '/drink/items', label: 'Drink Items', icon: 'drink', group: 'Restaurant Setup', anyPermissions: [PERMISSIONS.MENU_VIEW], featureKey: FEATURE_KEYS.MENU_MANAGEMENT },
-  { path: '/smoke/items', label: 'Smoke Items', icon: 'smoke', group: 'Restaurant Setup', anyPermissions: [PERMISSIONS.MENU_VIEW], featureKey: FEATURE_KEYS.MENU_MANAGEMENT },
-  { path: '/combo-platter/items', label: 'Combo Platter Items', icon: 'menu', group: 'Restaurant Setup', anyPermissions: [PERMISSIONS.MENU_VIEW], featureKey: FEATURE_KEYS.MENU_MANAGEMENT },
-  { path: '/inventory', label: 'Inventory', icon: 'inventory', group: 'Resources', anyPermissions: [PERMISSIONS.INVENTORY_VIEW], featureKey: FEATURE_KEYS.INVENTORY_MANAGEMENT },
-  { path: '/suppliers', label: 'Suppliers', icon: 'suppliers', group: 'Resources', anyPermissions: [PERMISSIONS.SUPPLIER_VIEW], featureKey: FEATURE_KEYS.SUPPLIER_MANAGEMENT },
-  { path: '/customers', label: 'Customers', icon: 'customers', group: 'Resources', anyPermissions: [PERMISSIONS.CUSTOMER_VIEW], featureKey: FEATURE_KEYS.CUSTOMER_MANAGEMENT },
-  // Cash Register navigation is temporarily hidden for all users.
-  // { path: '/register-dashboard', label: 'Register Dashboard', group: 'Cash Register', anyPermissions: [PERMISSIONS.CASH_REGISTER_VIEW], featureKey: FEATURE_KEYS.BASIC_BILLING },
-  // { path: '/cash-register', label: 'Cash Register', group: 'Cash Register', anyPermissions: [PERMISSIONS.CASH_REGISTER_VIEW], featureKey: FEATURE_KEYS.BASIC_BILLING },
-  { path: '/reports', label: 'Reports', icon: 'reports', group: 'Insights', anyPermissions: [PERMISSIONS.REPORT_OWN_SHIFT, PERMISSIONS.REPORT_BRANCH_SALES, PERMISSIONS.REPORT_RESTAURANT_SALES], featureKey: FEATURE_KEYS.BASIC_REPORTS },
-  { path: '/users', label: 'Users', icon: 'users', group: 'System', anyPermissions: [PERMISSIONS.USER_VIEW] },
-  { path: '/settings', label: 'Settings', icon: 'settings', group: 'System', anyPermissions: [PERMISSIONS.SETTINGS_VIEW, PERMISSIONS.ORDER_VIEW, PERMISSIONS.KITCHEN_VIEW_ORDERS] }
+
+  // Primary daily POS items (always visible)
+  { path: '/dashboard', label: 'Dashboard', icon: 'dashboard', group: 'Primary', anyPermissions: [PERMISSIONS.DASHBOARD_VIEW], featureKey: FEATURE_KEYS.DASHBOARD_OVERVIEW },
+  { path: '/orders/create', label: 'New Order', icon: 'create', group: 'Primary', anyPermissions: [PERMISSIONS.ORDER_CREATE], featureKey: FEATURE_KEYS.ORDER_HISTORY },
+  { path: '/tables', label: 'Tables', icon: 'tables', group: 'Primary', anyPermissions: [PERMISSIONS.TABLE_VIEW], featureKey: FEATURE_KEYS.TABLE_MANAGEMENT },
+  { path: '/orders', label: 'Orders', icon: 'orders', group: 'Primary', anyPermissions: [PERMISSIONS.ORDER_VIEW, PERMISSIONS.KITCHEN_VIEW_ORDERS], featureKey: FEATURE_KEYS.ORDER_HISTORY },
+  { path: '/billing', label: 'Billing', icon: 'billing', group: 'Primary', anyPermissions: [PERMISSIONS.PAYMENT_VIEW, PERMISSIONS.PAYMENT_COLLECT], featureKey: FEATURE_KEYS.BASIC_BILLING },
+
+  // Collapsible: Kitchen & Displays
+  { path: '/kitchen', label: 'Kitchen Display', icon: 'kitchen', group: 'Displays', anyPermissions: [PERMISSIONS.KITCHEN_VIEW_ORDERS], featureKey: FEATURE_KEYS.KITCHEN_DISPLAY_SYSTEM },
+  { path: '/bar', label: 'Bar Display', icon: 'bar', group: 'Displays', anyPermissions: [PERMISSIONS.KITCHEN_VIEW_ORDERS], featureKey: FEATURE_KEYS.KITCHEN_DISPLAY_SYSTEM },
+  { path: '/smoke-display', label: 'Smoke Display', icon: 'smoke', group: 'Displays', anyPermissions: [PERMISSIONS.KITCHEN_VIEW_ORDERS], featureKey: FEATURE_KEYS.KITCHEN_DISPLAY_SYSTEM },
+  { path: '/print-station', label: 'Print Station', icon: 'printer', group: 'Displays', anyPermissions: [PERMISSIONS.KITCHEN_VIEW_ORDERS, PERMISSIONS.PAYMENT_VIEW, PERMISSIONS.ORDER_VIEW], featureKey: FEATURE_KEYS.KITCHEN_DISPLAY_SYSTEM },
+
+  // Collapsible: Menu & Stock
+  { path: '/menu/categories', label: 'Categories', icon: 'categories', group: 'Menu & Stock', anyPermissions: [PERMISSIONS.MENU_VIEW], featureKey: FEATURE_KEYS.CATEGORY_MANAGEMENT },
+  { path: '/menu/items', label: 'Food Menu', icon: 'menu', group: 'Menu & Stock', anyPermissions: [PERMISSIONS.MENU_VIEW], featureKey: FEATURE_KEYS.MENU_MANAGEMENT },
+  { path: '/drink/items', label: 'Drinks', icon: 'drink', group: 'Menu & Stock', anyPermissions: [PERMISSIONS.MENU_VIEW], featureKey: FEATURE_KEYS.MENU_MANAGEMENT },
+  { path: '/smoke/items', label: 'Smoke Items', icon: 'smoke', group: 'Menu & Stock', anyPermissions: [PERMISSIONS.MENU_VIEW], featureKey: FEATURE_KEYS.MENU_MANAGEMENT },
+  { path: '/combo-platter/items', label: 'Combo Platters', icon: 'menu', group: 'Menu & Stock', anyPermissions: [PERMISSIONS.MENU_VIEW], featureKey: FEATURE_KEYS.MENU_MANAGEMENT },
+  { path: '/inventory', label: 'Inventory', icon: 'inventory', group: 'Menu & Stock', anyPermissions: [PERMISSIONS.INVENTORY_VIEW], featureKey: FEATURE_KEYS.INVENTORY_MANAGEMENT },
+  { path: '/purchase-in', label: 'Purchase In', icon: 'purchaseIn', group: 'Menu & Stock', anyPermissions: [PERMISSIONS.PURCHASE_VIEW, PERMISSIONS.PURCHASE_CREATE], featureKey: FEATURE_KEYS.INVENTORY_MANAGEMENT },
+  { path: '/purchase-out', label: 'Purchase Out', icon: 'purchaseOut', group: 'Menu & Stock', anyPermissions: [PERMISSIONS.PURCHASE_VIEW, PERMISSIONS.PURCHASE_CREATE], featureKey: FEATURE_KEYS.INVENTORY_MANAGEMENT },
+
+  // Collapsible: Manage
+  { path: '/reports', label: 'Reports', icon: 'reports', group: 'Manage', anyPermissions: [PERMISSIONS.REPORT_OWN_SHIFT, PERMISSIONS.REPORT_BRANCH_SALES, PERMISSIONS.REPORT_RESTAURANT_SALES], featureKey: FEATURE_KEYS.BASIC_REPORTS },
+  { path: '/customers', label: 'Customers', icon: 'customers', group: 'Manage', anyPermissions: [PERMISSIONS.CUSTOMER_VIEW], featureKey: FEATURE_KEYS.CUSTOMER_MANAGEMENT },
+  { path: '/suppliers', label: 'Suppliers', icon: 'suppliers', group: 'Manage', anyPermissions: [PERMISSIONS.SUPPLIER_VIEW], featureKey: FEATURE_KEYS.SUPPLIER_MANAGEMENT },
+  { path: '/users', label: 'Staff & Users', icon: 'users', group: 'Manage', anyPermissions: [PERMISSIONS.USER_VIEW] },
+  { path: '/settings', label: 'Settings', icon: 'settings', group: 'Manage', anyPermissions: [PERMISSIONS.SETTINGS_VIEW, PERMISSIONS.ORDER_VIEW, PERMISSIONS.KITCHEN_VIEW_ORDERS] }
 ];
 
-const navGroups = ['Super Admin', 'Overview', 'Operations', 'Billing', 'Restaurant Setup', 'Resources', 'Cash Register', 'Insights', 'System'];
-const linkBase = 'flex items-center gap-3 rounded-xl px-4 py-2.5 text-sm font-semibold transition border';
+const collapsibleGroups = ['Displays', 'Menu & Stock', 'Manage'];
+const linkBase = 'flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors';
 
 const iconPaths = {
   dashboard: ['M3 13h8V3H3v10Z', 'M13 21h8V11h-8v10Z', 'M13 3v6h8V3h-8Z', 'M3 21h8v-6H3v6Z'],
@@ -72,11 +78,11 @@ const NavIcon = ({ name }) => {
   const paths = iconPaths[name] || iconPaths.menu;
   return (
     <svg
-      className="h-5 w-5 shrink-0"
+      className="h-[18px] w-[18px] shrink-0"
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth="2"
+      strokeWidth="1.75"
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
@@ -88,7 +94,22 @@ const NavIcon = ({ name }) => {
   );
 };
 
-const APP_NAME = 'Digit Restaurant Management System';
+const ChevronIcon = ({ open }) => (
+  <svg
+    className={`h-4 w-4 text-slate-400 transition-transform duration-150 ${open ? 'rotate-180' : ''}`}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    <path d="M6 9l6 6 6-6" />
+  </svg>
+);
+
+const APP_NAME = 'CuppaJoe?';
 
 const getUserVendorName = (user = {}) =>
   user.vendorName ||
@@ -100,15 +121,16 @@ const getUserVendorName = (user = {}) =>
   '';
 
 const Sidebar = ({ user, userRole, open, onClose }) => {
+  const location = useLocation();
   const [enabledFeatures, setEnabledFeatures] = useState(null);
-  const [receiptBusinessName, setReceiptBusinessName] = useState(() => getReceiptSettings().businessName || 'Restaurant RMS');
+  const [receiptBusinessName, setReceiptBusinessName] = useState(() => getReceiptSettings().businessName || 'CuppaJoe?');
+  const [openGroups, setOpenGroups] = useState({});
   const { hasAnyPermission } = usePermissions();
-  const roleLabel = userRole ? userRole.replaceAll('_', ' ') : 'GUEST';
   const isSuperAdmin = userRole === 'SUPER_ADMIN';
-  const sidebarTitle = isSuperAdmin ? APP_NAME : getUserVendorName(user) || receiptBusinessName || 'Restaurant RMS';
-  const sidebarSubtitle = isSuperAdmin ? 'Platform Control' : 'Management Panel';
+  const sidebarTitle = isSuperAdmin ? APP_NAME : getUserVendorName(user) || receiptBusinessName || 'CuppaJoe?';
+
   const getItemLabel = (item) => {
-    if (item.path === '/users' && userRole === 'RESTAURANT_OWNER') return 'My Users';
+    if (item.path === '/users' && userRole === 'RESTAURANT_OWNER') return 'My Staff';
     return item.label;
   };
 
@@ -132,7 +154,7 @@ const Sidebar = ({ user, userRole, open, onClose }) => {
 
   useEffect(() => {
     const syncReceiptBusinessName = () => {
-      setReceiptBusinessName(getReceiptSettings().businessName || 'Restaurant RMS');
+      setReceiptBusinessName(getReceiptSettings().businessName || 'CuppaJoe?');
     };
 
     const handleStorage = (event) => {
@@ -163,68 +185,123 @@ const Sidebar = ({ user, userRole, open, onClose }) => {
     });
   }, [enabledFeatures, hasAnyPermission, userRole]);
 
+  // Auto-open the collapsible group that contains the active route
+  useEffect(() => {
+    const activeItem = items.find((item) => item.path === location.pathname);
+    if (activeItem && collapsibleGroups.includes(activeItem.group)) {
+      setOpenGroups((prev) => (prev[activeItem.group] ? prev : { ...prev, [activeItem.group]: true }));
+    }
+  }, [items, location.pathname]);
+
+  const toggleGroup = (group) => {
+    setOpenGroups((prev) => ({ ...prev, [group]: !prev[group] }));
+  };
+
+  const primaryItems = isSuperAdmin
+    ? items
+    : items.filter((item) => item.group === 'Primary');
+
   return (
     <>
-      {open ? <button className="fixed inset-0 z-20 bg-brand-900/15 lg:hidden" onClick={onClose} /> : null}
+      {open ? (
+        <button
+          type="button"
+          aria-label="Close navigation"
+          className="fixed inset-0 z-20 bg-slate-900/30 backdrop-blur-[1px] lg:hidden"
+          onClick={onClose}
+        />
+      ) : null}
 
       <aside
-        className={`fixed z-30 flex h-full w-72 flex-col overflow-y-auto border-r border-white/80 bg-gradient-to-b from-white via-brand-50 to-secondary-50 text-slate-700 shadow-xl shadow-brand-100/60 transition-transform duration-200 lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-30 flex w-64 flex-col border-r border-slate-200 bg-white text-slate-700 transition-transform duration-200 lg:translate-x-0 ${
           open ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
-        <div className="border-b border-brand-100 p-5">
-          <div className="flex items-start gap-3">
-            <img src="/digit-nepal/mark-light.png" alt="Digit Nepal" className="h-11 w-11 rounded-2xl object-cover shadow-sm ring-1 ring-brand-100" />
-            <div className="min-w-0">
-              <h1 className="font-display text-lg font-bold leading-tight text-slate-900">{sidebarTitle}</h1>
-              <p className="mt-1 text-xs font-semibold text-brand-700">{sidebarSubtitle}</p>
-            </div>
-          </div>
-          <div className="mt-3 rounded-xl border border-brand-200 bg-white/85 px-3 py-2 shadow-sm">
-            <p className="text-[11px] uppercase tracking-wide text-brand-600">Signed in role</p>
-            <p className="text-sm font-semibold text-slate-700">{roleLabel}</p>
-          </div>
+        <div className="shrink-0 border-b border-slate-800 bg-slate-900 px-4 py-3.5">
+          <img
+            src="/cuppajoe/logo-dark.png"
+            alt="CuppaJoe?"
+            className="h-11 w-auto max-w-[190px] object-contain object-left"
+          />
+          <p className="mt-1 truncate text-[11px] font-medium text-slate-400">
+            {isSuperAdmin ? 'by Digit Nepal · Admin' : sidebarTitle !== APP_NAME ? `${sidebarTitle} · by Digit Nepal` : 'by Digit Nepal'}
+          </p>
         </div>
 
-        <nav className="flex-1 space-y-4 p-4">
-          {navGroups.map((group) => {
-            const groupItems = items.filter((item) => item.group === group);
-            if (!groupItems.length) return null;
+        <nav className="flex-1 space-y-4 overflow-y-auto px-3 py-4">
+          {primaryItems.length > 0 ? (
+            <div className="space-y-0.5">
+              {primaryItems.map((item) => (
+                <NavLink
+                  key={item.path}
+                  to={item.path}
+                  end={item.path === '/orders'}
+                  onClick={onClose}
+                  className={({ isActive }) =>
+                    `${linkBase} ${
+                      isActive
+                        ? 'bg-brand-50 font-semibold text-brand-700'
+                        : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900'
+                    }`
+                  }
+                >
+                  <NavIcon name={item.icon} />
+                  <span className="truncate">{getItemLabel(item)}</span>
+                </NavLink>
+              ))}
+            </div>
+          ) : null}
 
-            return (
-              <div key={group}>
-                <p className="mb-1 px-2 text-[11px] font-semibold uppercase tracking-wide text-slate-500">{group}</p>
-                <div className="space-y-1">
-                  {groupItems.map((item) => (
-                    <NavLink
-                      key={item.path}
-                      to={item.path}
-                      onClick={onClose}
-                      className={({ isActive }) =>
-                        `${linkBase} ${
-                          isActive
-                            ? 'border-brand-300 bg-gradient-to-r from-brand-500 to-brand-600 text-white shadow-md shadow-brand-200/70'
-                            : 'border-brand-100 bg-white/70 text-slate-700 hover:border-brand-200 hover:bg-white'
-                        }`
-                      }
+          {!isSuperAdmin ? (
+            <div className="space-y-1 border-t border-slate-100 pt-3">
+              {collapsibleGroups.map((group) => {
+                const groupItems = items.filter((item) => item.group === group);
+                if (!groupItems.length) return null;
+                const isOpen = Boolean(openGroups[group]);
+
+                return (
+                  <div key={group}>
+                    <button
+                      type="button"
+                      onClick={() => toggleGroup(group)}
+                      className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-xs font-semibold uppercase tracking-wider text-slate-500 transition hover:bg-slate-50 hover:text-slate-800"
                     >
-                      <NavIcon name={item.icon} />
-                      <span className="truncate">{getItemLabel(item)}</span>
-                    </NavLink>
-                  ))}
-                </div>
-              </div>
-            );
-          })}
+                      <span>{group}</span>
+                      <ChevronIcon open={isOpen} />
+                    </button>
+
+                    {isOpen ? (
+                      <div className="mt-0.5 space-y-0.5 pl-1">
+                        {groupItems.map((item) => (
+                          <NavLink
+                            key={item.path}
+                            to={item.path}
+                            onClick={onClose}
+                            className={({ isActive }) =>
+                              `${linkBase} ${
+                                isActive
+                                  ? 'bg-brand-50 font-semibold text-brand-700'
+                                  : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                              }`
+                            }
+                          >
+                            <NavIcon name={item.icon} />
+                            <span className="truncate">{getItemLabel(item)}</span>
+                          </NavLink>
+                        ))}
+                      </div>
+                    ) : null}
+                  </div>
+                );
+              })}
+            </div>
+          ) : null}
         </nav>
 
-        <div className="border-t border-brand-100 p-4">
-          <div className="flex items-center gap-3 rounded-2xl border border-brand-100 bg-white/85 px-4 py-3 shadow-sm">
-            <img src="/digit-nepal/mark-light.png" alt="" className="h-9 w-9 rounded-xl object-cover ring-1 ring-brand-100" />
-            <div>
-              <p className="font-display text-sm font-extrabold text-slate-900">Digit RMS</p>
-              <p className="mt-0.5 text-xs font-semibold text-slate-500">Powered by Digit Nepal</p>
-            </div>
+        <div className="shrink-0 border-t border-slate-200 px-4 py-3">
+          <div className="flex items-center justify-between text-xs text-slate-400">
+            <span className="font-medium text-slate-600">CuppaJoe?</span>
+            <span>by Digit Nepal</span>
           </div>
         </div>
       </aside>

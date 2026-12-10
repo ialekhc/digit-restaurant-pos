@@ -13,6 +13,7 @@ import {
 } from 'recharts';
 import { reportService } from '../api/services';
 import Panel from '../components/ui/Panel';
+import PageHeader from '../components/PageHeader';
 import Input from '../components/ui/Input';
 import Button from '../components/ui/Button';
 import { currency, formatDateTime } from '../utils/format';
@@ -114,12 +115,12 @@ const ReportsPage = () => {
   }, [activeSalesData, dailySales, salesPeriod]);
 
   return (
-    <div className="space-y-5">
-      <Panel
-        title="Sales Section"
-        subtitle="Vendor sales reports by daily, weekly, monthly, and yearly basis"
+    <div className="space-y-6">
+      <PageHeader
+        title="Reports"
+        subtitle="Sales performance across daily, weekly, monthly, and yearly periods."
         right={
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
             <Input
               type="number"
@@ -127,22 +128,28 @@ const ReportsPage = () => {
               max="2100"
               value={year}
               onChange={(e) => setYear(e.target.value)}
-              className="w-28"
+              className="w-24"
             />
-            <Button onClick={load} disabled={loading}>{loading ? 'Refreshing...' : 'Refresh Reports'}</Button>
+            <Button variant="neutral" onClick={load} disabled={loading}>{loading ? 'Refreshing...' : 'Refresh'}</Button>
           </div>
         }
-      >
-        <div className="mb-4 flex flex-wrap gap-2">
+      />
+
+      <Panel title="Sales Overview">
+        <div className="mb-4 inline-flex flex-wrap gap-1 rounded-lg bg-slate-100 p-1">
           {SALES_PERIODS.map((period) => (
-            <Button
+            <button
               key={period}
-              variant={salesPeriod === period ? 'primary' : 'secondary'}
-              size="sm"
+              type="button"
               onClick={() => setSalesPeriod(period)}
+              className={`rounded-md px-3.5 py-1.5 text-xs font-medium transition ${
+                salesPeriod === period
+                  ? 'bg-white text-slate-900 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
             >
               {period}
-            </Button>
+            </button>
           ))}
         </div>
 
@@ -168,7 +175,7 @@ const ReportsPage = () => {
               <XAxis dataKey="label" />
               <YAxis />
               <Tooltip formatter={(value) => currency(value)} />
-              <Bar dataKey="totalSales" fill="#1f6ff5" />
+              <Bar dataKey="totalSales" fill="#4e9612" radius={[4, 4, 0, 0]} />
             </BarChart>
           </ResponsiveContainer>
         </div>

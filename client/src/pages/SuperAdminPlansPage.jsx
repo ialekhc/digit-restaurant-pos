@@ -263,7 +263,7 @@ const SuperAdminPlansPage = () => {
                         features: e.target.value.split('\n').map((row) => row.trim()).filter(Boolean)
                       }))
                     }
-                    className="w-full rounded-xl border border-brand-200/80 bg-gradient-to-b from-white to-brand-50/35 px-3.5 py-2.5 text-sm outline-none transition placeholder:text-slate-400 focus:border-brand-500 focus:ring-4 focus:ring-brand-100"
+                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/15"
                   />
                 </label>
               </div>

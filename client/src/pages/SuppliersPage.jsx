@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { supplierService } from '../api/services';
 import { useAutoRefresh } from '../hooks/useAutoRefresh';
 import Panel from '../components/ui/Panel';
+import PageHeader from '../components/PageHeader';
 import Input from '../components/ui/Input';
 import Button from '../components/ui/Button';
 
@@ -17,6 +18,7 @@ const SuppliersPage = () => {
   const [suppliers, setSuppliers] = useState([]);
   const [form, setForm] = useState(defaultForm);
   const [editingId, setEditingId] = useState('');
+  const [showForm, setShowForm] = useState(false);
   const [error, setError] = useState('');
 
   const load = async () => {
@@ -48,6 +50,7 @@ const SuppliersPage = () => {
 
       setEditingId('');
       setForm(defaultForm);
+      setShowForm(false);
       load();
     } catch (err) {
       setError(err.response?.data?.message || 'Unable to save supplier');
@@ -56,6 +59,26 @@ const SuppliersPage = () => {
 
   return (
     <div className="space-y-5">
+      <PageHeader
+        title="Suppliers"
+        subtitle="Manage ingredient and stock suppliers."
+        right={
+          <Button
+            type="button"
+            onClick={() => {
+              if (showForm && editingId) {
+                setEditingId('');
+                setForm(defaultForm);
+              }
+              setShowForm((prev) => !prev);
+            }}
+          >
+            {showForm ? 'Close Form' : '+ Add Supplier'}
+          </Button>
+        }
+      />
+
+      {showForm ? (
       <Panel title={editingId ? 'Edit Supplier' : 'Add Supplier'}>
         <form className="grid gap-3 md:grid-cols-2 lg:grid-cols-3" onSubmit={submit}>
           <Input label="Name" value={form.name} onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))} />
@@ -65,19 +88,18 @@ const SuppliersPage = () => {
           <Input label="Address" value={form.address} onChange={(e) => setForm((p) => ({ ...p, address: e.target.value }))} />
 
           <div className="lg:col-span-3 flex gap-2">
-            <Button type="submit">{editingId ? 'Update Supplier' : 'Add Supplier'}</Button>
-            {editingId ? (
-              <Button type="button" variant="secondary" onClick={() => { setEditingId(''); setForm(defaultForm); }}>
-                Cancel
-              </Button>
-            ) : null}
+            <Button type="submit">{editingId ? 'Update Supplier' : 'Save Supplier'}</Button>
+            <Button type="button" variant="neutral" onClick={() => { setEditingId(''); setForm(defaultForm); setShowForm(false); }}>
+              Cancel
+            </Button>
           </div>
         </form>
 
         {error ? <p className="mt-2 text-sm text-rose-600">{error}</p> : null}
       </Panel>
+      ) : null}
 
-      <Panel title="Suppliers">
+      <Panel title="Supplier Directory">
         <div className="overflow-x-auto">
           <table className="table-ui">
             <thead className="bg-slate-100 text-left text-slate-600">
@@ -101,9 +123,11 @@ const SuppliersPage = () => {
                   <td className="px-3 py-2">
                     <div className="flex gap-2">
                       <Button
-                        variant="secondary"
+                        variant="neutral"
+                        size="sm"
                         onClick={() => {
                           setEditingId(item._id);
+                          setShowForm(true);
                           setForm({
                             name: item.name,
                             phone: item.phone,

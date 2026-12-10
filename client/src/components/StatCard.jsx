@@ -1,19 +1,22 @@
 import { currency } from '../utils/format';
 
-const accentMap = {
-  brand: 'text-brand-700 bg-brand-50 border-brand-200',
-  emerald: 'text-emerald-700 bg-emerald-50 border-emerald-200',
-  rose: 'text-rose-700 bg-rose-50 border-rose-200',
-  slate: 'text-slate-700 bg-slate-50 border-slate-200',
-  amber: 'text-amber-700 bg-amber-50 border-amber-200'
+const dotMap = {
+  brand: 'bg-brand-500',
+  emerald: 'bg-emerald-500',
+  rose: 'bg-rose-500',
+  slate: 'bg-slate-400',
+  amber: 'bg-amber-500'
 };
 
 const StatCard = ({ label, value, money = false, accent = 'brand' }) => {
-  const tone = accentMap[accent] || accentMap.brand;
+  const dot = dotMap[accent] || dotMap.brand;
   return (
-    <div className={`app-card border p-4 ${tone}`}>
-      <p className="text-sm font-semibold text-slate-500">{label}</p>
-      <p className="mt-2 font-display text-2xl font-bold tracking-tight">
+    <div className="app-card p-5">
+      <div className="flex items-center gap-2">
+        <span className={`h-2 w-2 rounded-full ${dot}`} aria-hidden="true" />
+        <p className="text-xs font-medium uppercase tracking-wide text-slate-500">{label}</p>
+      </div>
+      <p className="mt-2.5 text-2xl font-semibold tracking-tight text-slate-900 tabular-nums">
         {money ? currency(value) : value}
       </p>
     </div>

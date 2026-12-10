@@ -5,7 +5,7 @@ import Button from './ui/Button';
 const Topbar = ({ onMenu, user, onLogout }) => {
   const location = useLocation();
 
-  const title = PAGE_TITLES[location.pathname] || 'Digit RMS';
+  const title = PAGE_TITLES[location.pathname] || 'CuppaJoe?';
   const now = new Date().toLocaleString(undefined, {
     weekday: 'short',
     month: 'short',
@@ -14,42 +14,58 @@ const Topbar = ({ onMenu, user, onLogout }) => {
     minute: '2-digit'
   });
 
+  const roleLabel = user?.role ? user.role.replaceAll('_', ' ') : '';
+  const initials = (user?.name || 'U')
+    .split(' ')
+    .map((part) => part[0])
+    .join('')
+    .slice(0, 2)
+    .toUpperCase();
+
   return (
-    <header className="sticky top-0 z-10 border-b border-brand-100/70 bg-white/85 px-3 py-2.5 backdrop-blur sm:px-4 lg:px-6">
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-brand-100/80 bg-gradient-to-r from-white via-brand-50/70 to-secondary-50 px-3 py-2 shadow-sm">
-        <div className="min-w-0 flex items-center gap-2 sm:gap-3">
-          <button
-            className="rounded-xl border border-brand-200 bg-white px-3 py-2 text-sm font-semibold text-brand-700 lg:hidden"
-            onClick={onMenu}
-            type="button"
-          >
-            Menu
-          </button>
-          <div className="min-w-0">
-            <h2 className="truncate font-display text-base font-semibold text-slate-900 sm:text-lg">{title}</h2>
-            <p className="text-[11px] text-slate-500 sm:text-xs">{now}</p>
+    <header className="sticky top-0 z-10 flex h-14 items-center justify-between gap-4 border-b border-slate-200 bg-white/95 px-4 backdrop-blur sm:px-6 lg:px-8">
+      <div className="flex min-w-0 items-center gap-3">
+        <button
+          className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-50 lg:hidden"
+          onClick={onMenu}
+          type="button"
+          aria-label="Open menu"
+        >
+          <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round">
+            <path d="M4 6h16M4 12h16M4 18h16" />
+          </svg>
+        </button>
+
+        <div className="flex min-w-0 items-baseline gap-3">
+          <h2 className="truncate text-base font-semibold text-slate-900">{title}</h2>
+          <span className="hidden text-xs text-slate-400 md:inline">{now}</span>
+        </div>
+      </div>
+
+      <div className="flex items-center gap-3">
+        <span
+          className="hidden items-center gap-1.5 text-xs text-slate-500 md:inline-flex"
+          title="Live data refreshes automatically every 8 seconds"
+        >
+          <span className="h-2 w-2 rounded-full bg-emerald-500" aria-hidden="true" />
+          Live
+        </span>
+
+        <div className="hidden h-4 w-px bg-slate-200 sm:block" />
+
+        <div className="hidden items-center gap-2.5 sm:flex">
+          <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-slate-100 text-xs font-semibold text-slate-700">
+            {initials}
+          </span>
+          <div className="leading-tight">
+            <p className="text-sm font-medium text-slate-800">{user?.name}</p>
+            <p className="text-[11px] font-medium text-slate-400">{roleLabel}</p>
           </div>
         </div>
 
-        <div className="ml-auto flex items-center gap-2 sm:gap-3">
-          <span
-            className="hidden items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 md:inline-flex"
-            title="Live data refreshes after changes and every 8 seconds"
-          >
-            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" aria-hidden="true" />
-            Auto-sync 8s
-          </span>
-          <div className="hidden text-right sm:block">
-            <p className="text-sm font-semibold text-slate-700">{user?.name}</p>
-            <p className="text-xs text-slate-500">{user?.role}</p>
-          </div>
-          <span className="hidden rounded-full border border-brand-200 bg-brand-50 px-2.5 py-1 text-[11px] font-semibold text-brand-700 sm:inline-flex">
-            {user?.role}
-          </span>
-          <Button type="button" onClick={onLogout} variant="danger" size="sm" className="px-2.5 text-xs sm:px-3 sm:text-sm">
-            Logout
-          </Button>
-        </div>
+        <Button type="button" onClick={onLogout} variant="neutral" size="sm">
+          Sign out
+        </Button>
       </div>
     </header>
   );

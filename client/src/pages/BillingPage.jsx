@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { orderService, paymentService, planService, printerService, tableService, vendorService } from '../api/services';
 import Panel from '../components/ui/Panel';
+import PageHeader from '../components/PageHeader';
+import StatCard from '../components/StatCard';
 import Select from '../components/ui/Select';
 import Input from '../components/ui/Input';
 import Button from '../components/ui/Button';
@@ -306,6 +308,7 @@ const BillingPage = () => {
   const [error, setError] = useState('');
   const [exporting, setExporting] = useState(false);
   const canCreateBills = Array.isArray(user?.permissions) && user.permissions.includes(PERMISSIONS.PAYMENT_COLLECT);
+  const [activeTab, setActiveTab] = useState(() => (canCreateBills ? 'checkout' : 'history'));
 
   const load = async () => {
     const [orderData, paymentData, tableData, activePlan] = await Promise.all([
@@ -787,27 +790,52 @@ const BillingPage = () => {
   };
 
   return (
-    <div className="space-y-5">
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="rounded-xl border border-sky-200 bg-sky-50 px-4 py-3">
-          <p className="text-xs font-semibold uppercase text-sky-700">Billable Orders</p>
-          <p className="text-2xl font-bold text-sky-900">{payableOrders.length}</p>
-        </div>
-        <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3">
-          <p className="text-xs font-semibold uppercase text-emerald-700">Total Bills</p>
-          <p className="text-2xl font-bold text-emerald-900">{payments.length}</p>
-        </div>
-        <div className="rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-3">
-          <p className="text-xs font-semibold uppercase text-indigo-700">Paid Today</p>
-          <p className="text-2xl font-bold text-indigo-900">{currency(totalPaidToday)}</p>
-        </div>
-        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3">
-          <p className="text-xs font-semibold uppercase text-amber-700">Filtered History</p>
-          <p className="text-2xl font-bold text-amber-900">{filteredPayments.length}</p>
-        </div>
+    <div className="space-y-6">
+      <PageHeader
+        title="Billing & Payments"
+        subtitle="Settle table bills, print receipts, and track payment history."
+        right={
+          <Button variant="neutral" onClick={exportBillsToExcel} disabled={exporting || !filteredPayments.length}>
+            {exporting ? 'Exporting...' : 'Export Excel'}
+          </Button>
+        }
+      />
+
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <StatCard label="Billable Orders" value={payableOrders.length} accent="amber" />
+        <StatCard label="Total Bills" value={payments.length} accent="brand" />
+        <StatCard label="Paid Today" value={totalPaidToday} money accent="emerald" />
+        <StatCard label="Filtered History" value={filteredPayments.length} accent="slate" />
       </div>
 
       {canCreateBills ? (
+        <div className="inline-flex gap-1 rounded-lg bg-slate-200/70 p-1">
+          <button
+            type="button"
+            onClick={() => setActiveTab('checkout')}
+            className={`rounded-md px-4 py-1.5 text-sm font-medium transition ${
+              activeTab === 'checkout'
+                ? 'bg-white text-slate-900 shadow-xs'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            Checkout ({payableOrders.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('history')}
+            className={`rounded-md px-4 py-1.5 text-sm font-medium transition ${
+              activeTab === 'history'
+                ? 'bg-white text-slate-900 shadow-xs'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            Bill History ({payments.length})
+          </button>
+        </div>
+      ) : null}
+
+      {canCreateBills && activeTab === 'checkout' ? (
         <Panel title="Billing & Payment Entry" subtitle="Create one combined table bill from every READY or SERVED unpaid order">
           <div className={`grid gap-4 ${lookupTableNumber.trim() ? 'xl:grid-cols-2' : ''}`}>
             <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
@@ -1071,6 +1099,7 @@ const BillingPage = () => {
         </Panel>
       ) : null}
 
+      {(!canCreateBills || activeTab === 'history') ? (
       <Panel
         title="Bills & Payment History"
         subtitle="Search, review, print, and export your bill records"
@@ -1200,6 +1229,7 @@ const BillingPage = () => {
           {!filteredPayments.length ? <p className="rounded-xl bg-white p-4 text-sm text-slate-500">No bill records found</p> : null}
         </div>
       </Panel>
+      ) : null}
     </div>
   );
 };

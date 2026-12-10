@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { orderService } from '../api/services';
 import Button from '../components/ui/Button';
 import Panel from '../components/ui/Panel';
+import PageHeader from '../components/PageHeader';
+import StatCard from '../components/StatCard';
 import StatusBadge from '../components/StatusBadge';
 import { useAuth } from '../hooks/useAuth';
 import { useAutoRefresh } from '../hooks/useAutoRefresh';
@@ -138,8 +140,7 @@ const CompletedOrderCard = ({ order, stationLabel }) => {
   );
 
   return (
-    <article className="group overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition duration-200 hover:-translate-y-0.5 hover:border-emerald-200 hover:shadow-md">
-      <div className="h-1 bg-gradient-to-r from-brand-500 via-brand-300 to-secondary-900" />
+    <article className="group overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm transition hover:border-slate-300">
       <div className="p-4">
         <header className="flex items-start justify-between gap-3">
           <div className="min-w-0">
@@ -354,42 +355,28 @@ const KitchenPage = ({ station = 'FOOD' }) => {
   };
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h2 className="text-xl font-bold text-slate-800">{config.title}</h2>
-          <p className="text-xs text-slate-500">Auto-refresh every 15 seconds</p>
-        </div>
-        <Button onClick={load}>Refresh</Button>
-      </div>
+    <div className="space-y-6">
+      <PageHeader
+        title={config.title}
+        subtitle="Auto-refreshes every 15 seconds"
+        right={<Button variant="neutral" onClick={load}>Refresh</Button>}
+      />
 
       {actionError ? (
-        <div className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-semibold text-rose-700">
+        <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700">
           {actionError}
         </div>
       ) : null}
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2">
-          <p className="text-xs font-semibold uppercase text-amber-800">New / Recent</p>
-          <p className="text-xl font-bold text-amber-900">{pendingOrders.length}</p>
-        </div>
-        <div className="rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2">
-          <p className="text-xs font-semibold uppercase text-indigo-800">Preparing</p>
-          <p className="text-xl font-bold text-indigo-900">{preparingOrders.length}</p>
-        </div>
-        <div className="rounded-xl border border-cyan-200 bg-cyan-50 px-3 py-2">
-          <p className="text-xs font-semibold uppercase text-cyan-800">Ready</p>
-          <p className="text-xl font-bold text-cyan-900">{readyDishes.length}</p>
-        </div>
-        <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2">
-          <p className="text-xs font-semibold uppercase text-emerald-800">Recent Completed</p>
-          <p className="text-xl font-bold text-emerald-900">{completedOrders.length}</p>
-        </div>
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <StatCard label="New / Incoming" value={pendingOrders.length} accent="amber" />
+        <StatCard label="Preparing" value={preparingOrders.length} accent="brand" />
+        <StatCard label="Ready to Serve" value={readyDishes.length} accent="emerald" />
+        <StatCard label="Recent Completed" value={completedOrders.length} accent="slate" />
       </div>
 
-      <div className="grid min-w-0 gap-4 xl:grid-cols-2 2xl:grid-cols-3">
-        <Panel title={`Ready Orders (${readyDishes.length})`} subtitle="Complete ready dishes first">
+      <div className="grid min-w-0 gap-5 xl:grid-cols-2 2xl:grid-cols-3">
+        <Panel title={`Ready (${readyDishes.length})`} subtitle="Serve ready dishes first">
           <div className="space-y-3">
             {readyDishes.map((dish) => (
               <ReadyDishCard
@@ -400,11 +387,15 @@ const KitchenPage = ({ station = 'FOOD' }) => {
                 onServeItem={(id, itemIndex) => updateStatus(id, 'SERVED', { itemIndex, quantity: 1 })}
               />
             ))}
-            {!readyDishes.length ? <p className="rounded-xl bg-cyan-50 p-4 text-sm text-cyan-800">No ready dishes.</p> : null}
+            {!readyDishes.length ? (
+              <p className="rounded-lg border border-dashed border-slate-200 bg-slate-50/70 py-8 text-center text-sm text-slate-400">
+                No ready dishes.
+              </p>
+            ) : null}
           </div>
         </Panel>
 
-        <Panel title={`Preparing Orders (${preparingOrders.length})`} subtitle="Work in progress">
+        <Panel title={`Preparing (${preparingOrders.length})`} subtitle="Work in progress">
           <div className="space-y-3">
             {preparingOrders.map((order) => (
               <KitchenOrderCard
@@ -418,11 +409,15 @@ const KitchenPage = ({ station = 'FOOD' }) => {
                 onServeItem={(id, itemIndex) => updateStatus(id, 'SERVED', { itemIndex, quantity: 1 })}
               />
             ))}
-            {!preparingOrders.length ? <p className="rounded-xl bg-indigo-50 p-4 text-sm text-indigo-800">No preparing orders.</p> : null}
+            {!preparingOrders.length ? (
+              <p className="rounded-lg border border-dashed border-slate-200 bg-slate-50/70 py-8 text-center text-sm text-slate-400">
+                No orders preparing.
+              </p>
+            ) : null}
           </div>
         </Panel>
 
-        <Panel title={`Recent New Orders (${pendingOrders.length})`} subtitle="Latest incoming orders">
+        <Panel title={`New Orders (${pendingOrders.length})`} subtitle="Incoming tickets">
           <div className="space-y-3">
             {pendingOrders.map((order) => (
               <KitchenOrderCard
@@ -436,7 +431,11 @@ const KitchenPage = ({ station = 'FOOD' }) => {
                 onServeItem={(id, itemIndex) => updateStatus(id, 'SERVED', { itemIndex, quantity: 1 })}
               />
             ))}
-            {!pendingOrders.length ? <p className="rounded-xl bg-amber-50 p-4 text-sm text-amber-800">No new orders.</p> : null}
+            {!pendingOrders.length ? (
+              <p className="rounded-lg border border-dashed border-slate-200 bg-slate-50/70 py-8 text-center text-sm text-slate-400">
+                No new orders.
+              </p>
+            ) : null}
           </div>
         </Panel>
       </div>

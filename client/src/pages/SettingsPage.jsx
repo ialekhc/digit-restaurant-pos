@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { authService, printerService, vendorService } from '../api/services';
 import Panel from '../components/ui/Panel';
+import PageHeader from '../components/PageHeader';
 import Input from '../components/ui/Input';
 import Button from '../components/ui/Button';
 import Select from '../components/ui/Select';
@@ -162,7 +163,12 @@ const SettingsPage = () => {
   };
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
+      <PageHeader
+        title="Settings"
+        subtitle="Configure receipt details, printers, and account security."
+      />
+
       <Panel title="Receipt Content" subtitle="Edit the business details printed on bills and kitchen tickets">
         <div className="grid gap-3 md:grid-cols-2">
           <Input

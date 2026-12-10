@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { orderService, tableService } from '../api/services';
 import Panel from '../components/ui/Panel';
+import PageHeader from '../components/PageHeader';
 import Input from '../components/ui/Input';
 import Select from '../components/ui/Select';
 import Button from '../components/ui/Button';
@@ -312,18 +313,23 @@ const OrdersPage = () => {
   };
 
   return (
-    <div className="space-y-5">
-      <Panel
-        title="Find Orders"
-        subtitle="Search by order, table, status, or service type."
+    <div className="space-y-6">
+      <PageHeader
+        title="Orders"
+        subtitle="Track live dine-in and takeaway orders, update status, or reprint KOTs."
         right={
           <Link
             to="/orders/create"
-            className="inline-flex min-h-10 items-center justify-center rounded-xl bg-gradient-to-r from-brand-500 to-brand-600 px-4 py-2 text-sm font-semibold text-white shadow-sm shadow-brand-200/70 transition hover:from-brand-600 hover:to-brand-700"
+            className="inline-flex items-center justify-center rounded-lg bg-brand-600 px-3.5 py-2 text-sm font-medium text-white transition hover:bg-brand-700"
           >
             New Order
           </Link>
         }
+      />
+
+      <Panel
+        title="Filter Orders"
+        subtitle="Narrow down by order number, table, status, or service type."
       >
         <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-5">
           <Input
@@ -436,7 +442,7 @@ const OrdersPage = () => {
               <col className="w-[11%]" />
               <col className="w-[9%]" />
             </colgroup>
-            <thead className="bg-gradient-to-r from-brand-50 via-white to-secondary-50 text-left text-xs uppercase tracking-wide text-slate-500">
+            <thead className="bg-slate-50 text-left text-xs font-medium uppercase tracking-wider text-slate-500">
               <tr>
                 <th className="px-4 py-4">Order</th>
                 <th className="px-4 py-4">Service</th>

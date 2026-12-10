@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { inventoryService, purchaseService } from '../api/services';
 import Panel from '../components/ui/Panel';
+import PageHeader from '../components/PageHeader';
 import Select from '../components/ui/Select';
 import Input from '../components/ui/Input';
 import Button from '../components/ui/Button';
@@ -33,6 +34,7 @@ const PurchaseFlowPage = () => {
   const [success, setSuccess] = useState('');
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [showForm, setShowForm] = useState(false);
 
   const selectedItem = useMemo(
     () => items.find((item) => item._id === form.inventoryId),
@@ -166,7 +168,18 @@ const PurchaseFlowPage = () => {
 
   return (
     <div className="space-y-5">
-      <Panel title={title} subtitle={subtitle}>
+      <PageHeader
+        title={title}
+        subtitle={subtitle}
+        right={
+          <Button type="button" onClick={() => setShowForm((prev) => !prev)}>
+            {showForm ? 'Close Form' : `+ New ${title}`}
+          </Button>
+        }
+      />
+
+      {showForm ? (
+      <Panel title={`Record ${title}`}>
         <form className="grid gap-3 md:grid-cols-2 lg:grid-cols-4" onSubmit={onSubmit}>
           <Select
             label="Inventory Item"
@@ -257,6 +270,7 @@ const PurchaseFlowPage = () => {
         {error ? <p className="mt-2 text-sm text-rose-600">{error}</p> : null}
         {success ? <p className="mt-2 text-sm text-emerald-600">{success}</p> : null}
       </Panel>
+      ) : null}
 
       <Panel title="Daily Entry History" subtitle="Track every purchase transaction by date, invoice, and stock movement.">
         <form className="grid gap-3 md:grid-cols-4" onSubmit={applyFilters}>

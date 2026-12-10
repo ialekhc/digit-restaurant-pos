@@ -1,26 +1,33 @@
 const toneMap = {
-  AVAILABLE: 'border border-emerald-200 bg-emerald-100 text-emerald-800',
-  OCCUPIED: 'border border-amber-200 bg-amber-100 text-amber-800',
-  RESERVED: 'border border-sky-200 bg-sky-100 text-sky-800',
-  Unavailable: 'border border-slate-200 bg-slate-100 text-slate-700',
-  PENDING: 'border border-brand-200 bg-brand-100 text-brand-800',
-  PREPARING: 'border border-indigo-200 bg-indigo-100 text-indigo-800',
-  READY: 'border border-cyan-200 bg-cyan-100 text-cyan-800',
-  SERVED: 'border border-lime-200 bg-lime-100 text-lime-800',
-  PACKED: 'border border-lime-200 bg-lime-100 text-lime-800',
-  COMPLETED: 'border border-emerald-200 bg-emerald-100 text-emerald-800',
-  CANCELLED: 'border border-rose-200 bg-rose-100 text-rose-800',
-  PAID: 'border border-emerald-200 bg-emerald-100 text-emerald-800',
-  UNPAID: 'border border-rose-200 bg-rose-100 text-rose-800',
-  PARTIAL: 'border border-amber-200 bg-amber-100 text-amber-800',
-  LOW: 'border border-rose-200 bg-rose-100 text-rose-800',
-  OK: 'border border-emerald-200 bg-emerald-100 text-emerald-800'
+  AVAILABLE: { badge: 'bg-emerald-50 text-emerald-700 ring-emerald-600/15', dot: 'bg-emerald-500' },
+  OCCUPIED: { badge: 'bg-amber-50 text-amber-700 ring-amber-600/15', dot: 'bg-amber-500' },
+  RESERVED: { badge: 'bg-sky-50 text-sky-700 ring-sky-600/15', dot: 'bg-sky-500' },
+  UNAVAILABLE: { badge: 'bg-slate-100 text-slate-600 ring-slate-500/15', dot: 'bg-slate-400' },
+  PENDING: { badge: 'bg-amber-50 text-amber-700 ring-amber-600/15', dot: 'bg-amber-500' },
+  PREPARING: { badge: 'bg-blue-50 text-blue-700 ring-blue-600/15', dot: 'bg-blue-500' },
+  READY: { badge: 'bg-cyan-50 text-cyan-700 ring-cyan-600/15', dot: 'bg-cyan-500' },
+  SERVED: { badge: 'bg-emerald-50 text-emerald-700 ring-emerald-600/15', dot: 'bg-emerald-500' },
+  PACKED: { badge: 'bg-emerald-50 text-emerald-700 ring-emerald-600/15', dot: 'bg-emerald-500' },
+  COMPLETED: { badge: 'bg-emerald-50 text-emerald-700 ring-emerald-600/15', dot: 'bg-emerald-500' },
+  CANCELLED: { badge: 'bg-rose-50 text-rose-700 ring-rose-600/15', dot: 'bg-rose-500' },
+  PAID: { badge: 'bg-emerald-50 text-emerald-700 ring-emerald-600/15', dot: 'bg-emerald-500' },
+  UNPAID: { badge: 'bg-rose-50 text-rose-700 ring-rose-600/15', dot: 'bg-rose-500' },
+  PARTIAL: { badge: 'bg-amber-50 text-amber-700 ring-amber-600/15', dot: 'bg-amber-500' },
+  LOW: { badge: 'bg-rose-50 text-rose-700 ring-rose-600/15', dot: 'bg-rose-500' },
+  OK: { badge: 'bg-emerald-50 text-emerald-700 ring-emerald-600/15', dot: 'bg-emerald-500' },
+  ACTIVE: { badge: 'bg-emerald-50 text-emerald-700 ring-emerald-600/15', dot: 'bg-emerald-500' },
+  INACTIVE: { badge: 'bg-slate-100 text-slate-600 ring-slate-500/15', dot: 'bg-slate-400' }
 };
+
+const defaultTone = { badge: 'bg-slate-100 text-slate-700 ring-slate-500/15', dot: 'bg-slate-400' };
 
 const StatusBadge = ({ value }) => {
   const key = String(value || '').toUpperCase();
+  const tone = toneMap[key] || defaultTone;
+
   return (
-    <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${toneMap[key] || 'border border-slate-200 bg-slate-100 text-slate-700'}`}>
+    <span className={`inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-xs font-medium ring-1 ring-inset ${tone.badge}`}>
+      <span className={`h-1.5 w-1.5 rounded-full ${tone.dot}`} aria-hidden="true" />
       {value || 'N/A'}
     </span>
   );
