@@ -5,8 +5,8 @@ import { fileURLToPath } from 'url';
 import { connectDB } from '../config/db.js';
 import { pool } from '../config/postgres.js';
 import { ROLES } from '../config/constants.js';
-import { User } from '../models/User.js';
-import { Vendor } from '../models/Vendor.js';
+import { User } from '../modules/users/index.js';
+import { Vendor } from '../modules/vendors/index.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);

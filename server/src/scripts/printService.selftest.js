@@ -7,7 +7,7 @@ import {
   normalizeStation,
   printerPurposeForStation,
   stationFromMenu
-} from '../services/printService.js';
+} from '../modules/printing/index.js';
 
 const mixedItems = [
   { _id: '1', name: 'Momo', quantity: 2, price: 120, preparationStation: 'KITCHEN' },

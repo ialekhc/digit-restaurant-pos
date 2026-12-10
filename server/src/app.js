@@ -6,7 +6,7 @@ import morgan from 'morgan';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import apiRoutes from './routes/index.js';
+import apiRoutes from './modules/index.js';
 import { errorHandler, notFound } from './middleware/errorHandler.js';
 import {
   apiRateLimiter,
