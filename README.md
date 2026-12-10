@@ -54,8 +54,7 @@ npm install
 cp server/.env.example server/.env   # Update DATABASE_URL & JWT_SECRET if needed
 npm run db:migrate
 npm run seed
-npm run dev:server
-npm run dev:client
+npm run dev
 ```
 
 Open:
