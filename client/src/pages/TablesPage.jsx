@@ -1,16 +1,22 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { API_BASE_URL } from '../api/axios';
-import { orderService, tableService } from '../api/services';
+import { menuService, orderService, paymentService, tableService } from '../api/services';
 import Panel from '../components/ui/Panel';
 import PageHeader from '../components/PageHeader';
 import Input from '../components/ui/Input';
 import Select from '../components/ui/Select';
 import Button from '../components/ui/Button';
 import StatusBadge from '../components/StatusBadge';
+import OrderCancellationDialog from '../components/OrderCancellationDialog';
 import { usePermissions } from '../hooks/usePermissions';
 import { useAutoRefresh } from '../hooks/useAutoRefresh';
 import { PERMISSIONS, TABLE_STATUSES } from '../utils/constants';
+import { currency } from '../utils/format';
+import { printCreatedOrderJobs } from '../utils/directOrderPrinting';
+
+const roundMoney = (value) => Math.round((Number(value || 0) + Number.EPSILON) * 100) / 100;
+const paymentOrderId = (payment) => (typeof payment?.order === 'string' ? payment.order : payment?.order?._id || '');
 
 const defaultForm = {
   tableNumber: '',
@@ -27,18 +33,18 @@ const statusPriority = {
   Unavailable: 4
 };
 
-const statusRowClass = {
-  AVAILABLE: 'border-emerald-200 bg-emerald-50/80',
-  OCCUPIED: 'border-amber-200 bg-amber-50/80',
-  RESERVED: 'border-sky-200 bg-sky-50/80',
-  Unavailable: 'border-cyan-200 bg-cyan-50/80'
+const tableBoxClass = {
+  AVAILABLE: 'border-slate-300 bg-white text-slate-900 hover:border-slate-400 hover:bg-slate-50',
+  OCCUPIED: 'border-amber-400 bg-amber-100 text-amber-950 hover:border-amber-500 hover:bg-amber-200/70',
+  RESERVED: 'border-blue-400 bg-blue-100 text-blue-950 hover:border-blue-500 hover:bg-blue-200/70',
+  Unavailable: 'border-rose-400 bg-rose-100 text-rose-950 hover:border-rose-500 hover:bg-rose-200/70'
 };
 
-const statusAccentClass = {
-  AVAILABLE: 'from-emerald-500 to-teal-400',
-  OCCUPIED: 'from-amber-500 to-yellow-400',
-  RESERVED: 'from-sky-500 to-blue-400',
-  Unavailable: 'from-cyan-500 to-teal-300'
+const statusSwatchClass = {
+  AVAILABLE: 'border border-slate-300 bg-white',
+  OCCUPIED: 'border border-amber-400 bg-amber-100',
+  RESERVED: 'border border-blue-400 bg-blue-100',
+  Unavailable: 'border border-rose-400 bg-rose-100'
 };
 
 const statusFilterLabels = {
@@ -124,6 +130,8 @@ const TablesPage = () => {
   const { hasAnyPermission } = usePermissions();
   const [tables, setTables] = useState([]);
   const [orders, setOrders] = useState([]);
+  const [payments, setPayments] = useState([]);
+  const [menuItems, setMenuItems] = useState([]);
   const [form, setForm] = useState(defaultForm);
   const [editingId, setEditingId] = useState('');
   const [error, setError] = useState('');
@@ -142,17 +150,42 @@ const TablesPage = () => {
   const [tableSortBy, setTableSortBy] = useState('status-asc');
   const [showTableForm, setShowTableForm] = useState(false);
   const [showTransferPanel, setShowTransferPanel] = useState(false);
+  const [selectedTableId, setSelectedTableId] = useState('');
+  const [showTableOrdersModal, setShowTableOrdersModal] = useState(false);
+  const [tableOrderBusyId, setTableOrderBusyId] = useState('');
+  const [tableOrderError, setTableOrderError] = useState('');
+  const [tableOrderSuccess, setTableOrderSuccess] = useState('');
+  const [addingToOrderId, setAddingToOrderId] = useState('');
+  const [addItemMenuId, setAddItemMenuId] = useState('');
+  const [addItemQty, setAddItemQty] = useState(1);
+  const [cancellationOrder, setCancellationOrder] = useState(null);
+  const [cancellationBusy, setCancellationBusy] = useState(false);
+  const [cancellationError, setCancellationError] = useState('');
+  const [showPayoutModal, setShowPayoutModal] = useState(false);
+  const [payoutMethod, setPayoutMethod] = useState('CASH');
+  const [payoutDiscountPercent, setPayoutDiscountPercent] = useState('');
+  const [payoutAmountPaid, setPayoutAmountPaid] = useState('');
+  const [payoutSubmitting, setPayoutSubmitting] = useState(false);
+  const [payoutError, setPayoutError] = useState('');
+  const [payoutSuccess, setPayoutSuccess] = useState('');
   const canManageTables = hasAnyPermission([PERMISSIONS.TABLE_MANAGE]);
   const canPlaceOrders = hasAnyPermission([PERMISSIONS.ORDER_CREATE]);
+  const canUpdateOrders = hasAnyPermission([PERMISSIONS.ORDER_UPDATE]);
+  const canCancelOrders = hasAnyPermission([PERMISSIONS.ORDER_CANCEL]);
   const canTransferTables = hasAnyPermission([PERMISSIONS.ORDER_TRANSFER]);
+  const canCollectPayments = hasAnyPermission([PERMISSIONS.PAYMENT_COLLECT]);
 
   const load = async () => {
-    const [tableData, orderData] = await Promise.all([
+    const [tableRes, orderRes, paymentRes, menuRes] = await Promise.allSettled([
       tableService.list(),
-      orderService.list({ orderType: 'DINE_IN' })
+      orderService.list({ orderType: 'DINE_IN' }),
+      paymentService.list(),
+      menuService.list({ available: true })
     ]);
-    setTables(tableData);
-    setOrders(orderData);
+    if (tableRes.status === 'fulfilled') setTables(tableRes.value);
+    if (orderRes.status === 'fulfilled') setOrders(orderRes.value);
+    if (paymentRes.status === 'fulfilled') setPayments(paymentRes.value);
+    if (menuRes.status === 'fulfilled') setMenuItems(menuRes.value);
   };
 
   useEffect(() => {
@@ -438,10 +471,254 @@ const TablesPage = () => {
     if (!window.confirm('Delete this table?')) return;
     try {
       await tableService.remove(table._id);
+      if (selectedTableId === table._id) setSelectedTableId('');
       setError('');
       load();
     } catch (err) {
       setError(err.response?.data?.message || 'Unable to delete table');
+    }
+  };
+
+  const selectedTable = useMemo(
+    () => tables.find((table) => table._id === selectedTableId) || null,
+    [tables, selectedTableId]
+  );
+
+  const paidOrderIds = useMemo(
+    () => new Set(payments.map((payment) => paymentOrderId(payment)).filter(Boolean)),
+    [payments]
+  );
+
+  const selectedTableOrders = useMemo(() => {
+    if (!selectedTable) return [];
+    return orders.filter(
+      (order) =>
+        order.table?._id === selectedTable._id &&
+        !paidOrderIds.has(order._id) &&
+        !['CANCELLED', 'COMPLETED'].includes(order.status)
+    );
+  }, [orders, paidOrderIds, selectedTable]);
+
+  const selectedTableBillableOrders = useMemo(
+    () => selectedTableOrders.filter((order) => ['READY', 'SERVED'].includes(order.status)),
+    [selectedTableOrders]
+  );
+
+  const selectedTablePendingOrders = useMemo(
+    () => selectedTableOrders.filter((order) => !['READY', 'SERVED'].includes(order.status)),
+    [selectedTableOrders]
+  );
+
+  const parsedPayoutDiscount = Number(payoutDiscountPercent || 0);
+  const validPayoutDiscount =
+    Number.isFinite(parsedPayoutDiscount) && parsedPayoutDiscount >= 0
+      ? Math.min(parsedPayoutDiscount, 100)
+      : 0;
+
+  const getOrderSubtotal = (order) => {
+    const itemSubtotal = (order.items || []).reduce(
+      (sum, item) => sum + Number(item.price || 0) * Number(item.quantity || 0),
+      0
+    );
+    return roundMoney(Number(order.subtotal ?? itemSubtotal));
+  };
+
+  const getOrderPayableTotal = (order) => {
+    const subtotal = getOrderSubtotal(order);
+    if (payoutDiscountPercent === '') return roundMoney(Number(order.total ?? subtotal));
+    return roundMoney(Math.max(0, subtotal * (1 - validPayoutDiscount / 100)));
+  };
+
+  const payoutSubtotal = useMemo(
+    () => roundMoney(selectedTableBillableOrders.reduce((sum, order) => sum + getOrderSubtotal(order), 0)),
+    [selectedTableBillableOrders]
+  );
+
+  const payoutTotal = useMemo(
+    () => roundMoney(selectedTableBillableOrders.reduce((sum, order) => sum + getOrderPayableTotal(order), 0)),
+    [selectedTableBillableOrders, payoutDiscountPercent, validPayoutDiscount]
+  );
+
+  const payoutDiscountAmount = roundMoney(Math.max(0, payoutSubtotal - payoutTotal));
+  const enteredPayoutAmount = Number(payoutAmountPaid);
+  const payoutChangeAmount = roundMoney(
+    Number.isFinite(enteredPayoutAmount) ? Math.max(0, enteredPayoutAmount - payoutTotal) : 0
+  );
+
+  const openPayoutForTable = () => {
+    setPayoutError('');
+    setPayoutSuccess('');
+    setPayoutMethod('CASH');
+    setPayoutDiscountPercent('');
+    setPayoutAmountPaid(payoutTotal ? String(payoutTotal) : '');
+    setShowPayoutModal(true);
+  };
+
+  const submitTablePayout = async () => {
+    if (!selectedTable) return;
+    setPayoutError('');
+    setPayoutSuccess('');
+
+    if (!selectedTableBillableOrders.length) {
+      setPayoutError('No READY or SERVED unpaid orders found for this table.');
+      return;
+    }
+
+    const numericAmountPaid = Number(payoutAmountPaid);
+    if (!Number.isFinite(numericAmountPaid) || numericAmountPaid < payoutTotal) {
+      setPayoutError(`Paid amount must be at least ${currency(payoutTotal)}.`);
+      return;
+    }
+
+    setPayoutSubmitting(true);
+    try {
+      const createdPayments = [];
+      const billGroupId =
+        selectedTableBillableOrders.length > 1
+          ? `TABLE-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+          : '';
+
+      for (const [index, order] of selectedTableBillableOrders.entries()) {
+        const orderTotal = getOrderPayableTotal(order);
+        const isLastOrder = index === selectedTableBillableOrders.length - 1;
+        let splitPaid = orderTotal;
+        if (isLastOrder && numericAmountPaid > payoutTotal) {
+          splitPaid = roundMoney(splitPaid + numericAmountPaid - payoutTotal);
+        }
+
+        const payload = {
+          order: order._id,
+          tableNumber: selectedTable.tableNumber,
+          paymentMethod: payoutMethod,
+          amountPaid: splitPaid,
+          paymentStatus: 'PAID',
+          billGroupId,
+          billGroupTableNumber: selectedTable.tableNumber,
+          billGroupOrderCount: selectedTableBillableOrders.length
+        };
+        if (payoutDiscountPercent !== '') payload.discountPercent = validPayoutDiscount;
+
+        createdPayments.push(await paymentService.create(payload));
+      }
+
+      const billNumbers = createdPayments.map((p) => p.billNumber).filter(Boolean).join(', ');
+      setPayoutSuccess(`Paid via ${payoutMethod}${billNumbers ? ` · Bill ${billNumbers}` : ''}`);
+      setPayoutAmountPaid('');
+      setPayoutDiscountPercent('');
+      await load();
+    } catch (err) {
+      setPayoutError(err.response?.data?.message || 'Unable to complete payout');
+    } finally {
+      setPayoutSubmitting(false);
+    }
+  };
+
+  const openTableOrdersModal = () => {
+    setTableOrderError('');
+    setTableOrderSuccess('');
+    setAddingToOrderId('');
+    setAddItemMenuId('');
+    setAddItemQty(1);
+    setShowTableOrdersModal(true);
+  };
+
+  const handleServeItem = async (orderId, itemIndex, quantity = 1) => {
+    setTableOrderError('');
+    setTableOrderSuccess('');
+    setTableOrderBusyId(orderId);
+    try {
+      await orderService.updateStatus(orderId, 'SERVED', { itemIndex, quantity });
+      setTableOrderSuccess('Marked as served.');
+      await load();
+    } catch (err) {
+      setTableOrderError(err.response?.data?.message || 'Unable to mark item served');
+    } finally {
+      setTableOrderBusyId('');
+    }
+  };
+
+  const handleServeAllReady = async (order) => {
+    setTableOrderError('');
+    setTableOrderSuccess('');
+    setTableOrderBusyId(order._id);
+    try {
+      const readyItems = (order.items || [])
+        .map((item, idx) => ({
+          idx,
+          remaining: Math.max(0, Number(item.readyQuantity || 0) - Number(item.servedQuantity || 0))
+        }))
+        .filter((x) => x.remaining > 0);
+
+      if (readyItems.length > 0) {
+        for (const entry of readyItems) {
+          await orderService.updateStatus(order._id, 'SERVED', { itemIndex: entry.idx, quantity: entry.remaining });
+        }
+      } else {
+        await orderService.updateStatus(order._id, 'SERVED');
+      }
+      setTableOrderSuccess(`Order ${order.orderNumber} marked as served.`);
+      await load();
+    } catch (err) {
+      setTableOrderError(err.response?.data?.message || 'Unable to mark order served');
+    } finally {
+      setTableOrderBusyId('');
+    }
+  };
+
+  const handleAddItemToOrder = async (orderId) => {
+    setTableOrderError('');
+    setTableOrderSuccess('');
+    if (!addItemMenuId) {
+      setTableOrderError('Please select a menu item to add.');
+      return;
+    }
+    const menuItem = menuItems.find((item) => item._id === addItemMenuId);
+    if (!menuItem) return;
+
+    const qty = Math.max(1, Number(addItemQty || 1));
+    setTableOrderBusyId(orderId);
+    try {
+      const updated = await orderService.addItems(orderId, {
+        items: [
+          {
+            menuItem: menuItem._id,
+            name: menuItem.name,
+            price: menuItem.price,
+            quantity: qty,
+            notes: ''
+          }
+        ]
+      });
+      await printCreatedOrderJobs(updated.printJobs || []);
+      setTableOrderSuccess(`Added ${qty}× ${menuItem.name} and printed KOT.`);
+      setAddItemMenuId('');
+      setAddItemQty(1);
+      setAddingToOrderId('');
+      await load();
+    } catch (err) {
+      setTableOrderError(err.response?.data?.message || 'Unable to add item to order');
+    } finally {
+      setTableOrderBusyId('');
+    }
+  };
+
+  const confirmTableOrderCancellation = async ({ mode, reason, items }) => {
+    if (!cancellationOrder) return;
+    setCancellationBusy(true);
+    setCancellationError('');
+    try {
+      const cancelled =
+        mode === 'ORDER'
+          ? await orderService.cancel(cancellationOrder._id, reason)
+          : await orderService.cancelItems(cancellationOrder._id, items, reason);
+      await printCreatedOrderJobs(cancelled.printJobs || []);
+      setCancellationOrder(null);
+      setTableOrderSuccess(mode === 'ORDER' ? `Order ${cancellationOrder.orderNumber} cancelled.` : 'Selected items removed.');
+      await load();
+    } catch (err) {
+      setCancellationError(err?.response?.data?.message || 'Unable to delete/cancel order.');
+    } finally {
+      setCancellationBusy(false);
     }
   };
 
@@ -536,20 +813,23 @@ const TablesPage = () => {
                   key={status}
                   type="button"
                   onClick={() => setStatusFilter(status)}
-                  className={`rounded-full px-3 py-1.5 text-xs font-medium transition ${
+                  className={`inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-medium transition ${
                     isActive
                       ? 'bg-slate-900 text-white'
                       : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                   }`}
                 >
-                  {statusFilterLabels[status]} ({count})
+                  {status !== 'ALL' ? (
+                    <span className={`h-2.5 w-2.5 rounded-sm ${statusSwatchClass[status]}`} aria-hidden="true" />
+                  ) : null}
+                  <span>{statusFilterLabels[status]} ({count})</span>
                 </button>
               );
             })}
           </div>
 
           <span className="text-xs text-slate-500">
-            Showing {visibleTables.length} of {tables.length}
+            Click any table to view details · {visibleTables.length} of {tables.length}
           </span>
         </div>
 
@@ -742,116 +1022,25 @@ const TablesPage = () => {
           </div>
         ) : null}
 
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-          {visibleTables.map((item) => (
-            <article
-              key={item._id}
-              className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm transition hover:border-slate-300"
-            >
-              <div className={`h-1 bg-gradient-to-r ${statusAccentClass[item.status] || 'from-slate-300 to-slate-300'}`} />
-              <div className="space-y-3.5 p-4">
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <p className="text-xl font-semibold leading-none text-slate-900">{item.tableNumber}</p>
-                    <p className="mt-1.5 text-xs text-slate-500">
-                      {item.seatingCapacity} seats · {activeOrderCountByTable[item._id] || 0} active
-                    </p>
-                  </div>
-                  <div className="flex flex-col items-end gap-2">
-                    <StatusBadge value={item.status} />
-                    {canManageTables ? (
-                      <div className="flex gap-1">
-                        <button
-                          type="button"
-                          className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-500 transition hover:bg-slate-50 hover:text-slate-900"
-                          title={`Edit ${item.tableNumber}`}
-                          aria-label={`Edit ${item.tableNumber}`}
-                          onClick={() => editTable(item)}
-                        >
-                          <EditIcon />
-                        </button>
-                        <button
-                          type="button"
-                          className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-500 transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600"
-                          title={`Delete ${item.tableNumber}`}
-                          aria-label={`Delete ${item.tableNumber}`}
-                          onClick={() => deleteTable(item)}
-                        >
-                          <DeleteIcon />
-                        </button>
-                      </div>
-                    ) : null}
-                  </div>
-                </div>
-
-                {canPlaceOrders ? (
-                  <div className="grid grid-cols-2 gap-2">
-                    <Link
-                      to={`/orders?table=${item._id}&tableNumber=${encodeURIComponent(item.tableNumber)}`}
-                      className="inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 transition hover:bg-slate-50"
-                    >
-                      View Orders
-                    </Link>
-                    <Link
-                      to={`/orders/create?table=${item._id}&tableNumber=${encodeURIComponent(item.tableNumber)}`}
-                      className="inline-flex items-center justify-center rounded-lg bg-brand-600 px-3 py-2 text-xs font-medium text-white transition hover:bg-brand-700"
-                    >
-                      New Order
-                    </Link>
-                  </div>
-                ) : null}
-
-                <div className="grid gap-2 sm:grid-cols-2">
-                  {canManageTables ? (
-                    <Select
-                      label="Status"
-                      value={item.status}
-                      options={TABLE_STATUSES.map((status) => ({
-                        label: statusFilterLabels[status] || status,
-                        value: status
-                      }))}
-                      onChange={async (e) => {
-                        try {
-                          await tableService.updateStatus(item._id, e.target.value);
-                          setError('');
-                          load();
-                        } catch (err) {
-                          setError(err.response?.data?.message || 'Unable to update table status');
-                        }
-                      }}
-                    />
-                  ) : null}
-
-                  {canPlaceOrders ? (
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      className={`${canManageTables ? 'mt-auto w-full self-end' : 'w-full'} inline-flex items-center justify-center gap-2`}
-                      onClick={() => openQrForTable(item)}
-                      disabled={qrLoading}
-                    >
-                      <ScanIcon />
-                      <span>{qrLoading && qrTable?._id === item._id ? 'Loading QR...' : 'Show QR'}</span>
-                    </Button>
-                  ) : null}
-                </div>
-
-                {canTransferTables && (activeOrderCountByTable[item._id] || 0) > 0 ? (
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    className="w-full"
-                    onClick={() => {
-                      selectTransferSource(item._id);
-                      setError('');
-                    }}
-                  >
-                    Transfer From This Table
-                  </Button>
-                ) : null}
-              </div>
-            </article>
-          ))}
+        <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-5 sm:gap-3 md:grid-cols-6 lg:grid-cols-8 xl:grid-cols-10">
+          {visibleTables.map((item) => {
+            const isSelected = selectedTableId === item._id;
+            return (
+              <button
+                key={item._id}
+                type="button"
+                onClick={() => setSelectedTableId(item._id)}
+                title={`${item.tableNumber} · ${statusFilterLabels[item.status] || item.status}`}
+                className={`flex aspect-square min-h-[64px] items-center justify-center rounded-xl border-2 p-2 text-center shadow-xs transition duration-150 focus:outline-none focus:ring-2 focus:ring-brand-500/30 ${
+                  tableBoxClass[item.status] || tableBoxClass.AVAILABLE
+                } ${isSelected ? 'ring-2 ring-slate-900 ring-offset-2' : ''}`}
+              >
+                <span className="line-clamp-2 text-sm font-semibold tracking-tight sm:text-base">
+                  {item.tableNumber}
+                </span>
+              </button>
+            );
+          })}
         </div>
         {!visibleTables.length ? (
           <div className="rounded-2xl border border-dashed border-slate-300 bg-white/70 p-6 text-center text-sm font-semibold text-slate-500">
@@ -863,9 +1052,643 @@ const TablesPage = () => {
 
       </Panel>
 
+      {selectedTable ? (
+        <div
+          className="fixed inset-0 z-40 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-[1px]"
+          onClick={() => setSelectedTableId('')}
+        >
+          <div
+            className="max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-2xl border border-slate-200 bg-white p-5 shadow-xl sm:p-6"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-4 border-b border-slate-100 pb-4">
+              <div className="flex items-center gap-3">
+                <span
+                  className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border-2 text-sm font-semibold ${
+                    tableBoxClass[selectedTable.status] || tableBoxClass.AVAILABLE
+                  }`}
+                >
+                  {selectedTable.tableNumber}
+                </span>
+                <div>
+                  <h3 className="text-lg font-semibold text-slate-900">
+                    Table {selectedTable.tableNumber}
+                  </h3>
+                  <div className="mt-1 flex items-center gap-2">
+                    <span className={`inline-block h-2.5 w-2.5 rounded-sm ${statusSwatchClass[selectedTable.status]}`} />
+                    <span className="text-xs font-medium text-slate-600">
+                      {statusFilterLabels[selectedTable.status] || selectedTable.status}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setSelectedTableId('')}
+                className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+                aria-label="Close table details"
+              >
+                <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                  <path d="M18 6L6 18M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
+
+            <div className="mt-4 grid grid-cols-2 gap-3">
+              <div className="rounded-xl border border-slate-100 bg-slate-50 p-3">
+                <p className="text-xs text-slate-500">Seating Capacity</p>
+                <p className="mt-0.5 text-base font-semibold text-slate-900">
+                  {selectedTable.seatingCapacity} seats
+                </p>
+              </div>
+              <div className="rounded-xl border border-slate-100 bg-slate-50 p-3">
+                <p className="text-xs text-slate-500">Active Orders</p>
+                <p className="mt-0.5 text-base font-semibold text-slate-900">
+                  {activeOrderCountByTable[selectedTable._id] || 0}
+                </p>
+              </div>
+            </div>
+
+            {canManageTables ? (
+              <div className="mt-4">
+                <Select
+                  label="Change Status"
+                  value={selectedTable.status}
+                  options={TABLE_STATUSES.map((status) => ({
+                    label: statusFilterLabels[status] || status,
+                    value: status
+                  }))}
+                  onChange={async (e) => {
+                    try {
+                      await tableService.updateStatus(selectedTable._id, e.target.value);
+                      setError('');
+                      load();
+                    } catch (err) {
+                      setError(err.response?.data?.message || 'Unable to update table status');
+                    }
+                  }}
+                />
+              </div>
+            ) : null}
+
+            {canPlaceOrders || selectedTableOrders.length > 0 ? (
+              <div className="mt-5 grid grid-cols-2 gap-2.5">
+                <Button
+                  type="button"
+                  variant="neutral"
+                  onClick={openTableOrdersModal}
+                >
+                  View Orders ({selectedTableOrders.length})
+                </Button>
+                {canPlaceOrders ? (
+                  <Link
+                    to={`/orders/create?table=${selectedTable._id}&tableNumber=${encodeURIComponent(selectedTable.tableNumber)}`}
+                    className="inline-flex items-center justify-center rounded-lg bg-brand-600 px-3.5 py-2.5 text-sm font-medium text-white transition hover:bg-brand-700"
+                  >
+                    New Order
+                  </Link>
+                ) : null}
+                {canPlaceOrders ? (
+                  <Button
+                    type="button"
+                    variant="neutral"
+                    className="col-span-2"
+                    onClick={() => openQrForTable(selectedTable)}
+                    disabled={qrLoading}
+                  >
+                    <ScanIcon />
+                    <span>{qrLoading && qrTable?._id === selectedTable._id ? 'Loading QR...' : 'Show Table QR'}</span>
+                  </Button>
+                ) : null}
+              </div>
+            ) : null}
+
+            {canCollectPayments ? (
+              <Button
+                type="button"
+                variant="success"
+                className="mt-2.5 w-full"
+                onClick={openPayoutForTable}
+              >
+                Payout {selectedTableBillableOrders.length ? `(${currency(payoutTotal)})` : ''}
+              </Button>
+            ) : null}
+
+            {canTransferTables && (activeOrderCountByTable[selectedTable._id] || 0) > 0 ? (
+              <Button
+                type="button"
+                variant="secondary"
+                className="mt-2.5 w-full"
+                onClick={() => {
+                  selectTransferSource(selectedTable._id);
+                  setShowTransferPanel(true);
+                  setSelectedTableId('');
+                  setError('');
+                }}
+              >
+                Transfer From This Table
+              </Button>
+            ) : null}
+
+            {canManageTables ? (
+              <div className="mt-5 flex items-center justify-between border-t border-slate-100 pt-4">
+                <Button
+                  type="button"
+                  variant="neutral"
+                  size="sm"
+                  onClick={() => {
+                    editTable(selectedTable);
+                    setSelectedTableId('');
+                  }}
+                >
+                  <EditIcon />
+                  <span>Edit Table</span>
+                </Button>
+                <Button
+                  type="button"
+                  variant="dangerOutline"
+                  size="sm"
+                  onClick={() => deleteTable(selectedTable)}
+                >
+                  <DeleteIcon />
+                  <span>Delete</span>
+                </Button>
+              </div>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
+
+      {selectedTable && showTableOrdersModal ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-[1px]"
+          onClick={() => setShowTableOrdersModal(false)}
+        >
+          <div
+            className="flex max-h-[92dvh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-4 border-b border-slate-200 px-5 py-4 sm:px-6">
+              <div>
+                <h3 className="text-lg font-semibold text-slate-900">
+                  Orders · Table {selectedTable.tableNumber}
+                </h3>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  Manage items, mark orders served, add new items, or remove items
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowTableOrdersModal(false)}
+                className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+                aria-label="Close table orders"
+              >
+                <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                  <path d="M18 6L6 18M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
+
+            <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4 sm:px-6">
+              {tableOrderError ? (
+                <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm text-rose-700">
+                  {tableOrderError}
+                </div>
+              ) : null}
+              {tableOrderSuccess ? (
+                <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-sm font-medium text-emerald-700">
+                  {tableOrderSuccess}
+                </div>
+              ) : null}
+
+              {!selectedTableOrders.length ? (
+                <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50 p-8 text-center">
+                  <p className="text-sm text-slate-500">
+                    No active orders for Table {selectedTable.tableNumber}.
+                  </p>
+                  {canPlaceOrders ? (
+                    <Link
+                      to={`/orders/create?table=${selectedTable._id}&tableNumber=${encodeURIComponent(selectedTable.tableNumber)}`}
+                      className="mt-3 inline-flex items-center rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-brand-700"
+                    >
+                      + New Order
+                    </Link>
+                  ) : null}
+                </div>
+              ) : (
+                selectedTableOrders.map((order) => {
+                  const isBusy = tableOrderBusyId === order._id;
+                  const hasReadyUnserved = (order.items || []).some(
+                    (item) => Number(item.readyQuantity || 0) > Number(item.servedQuantity || 0)
+                  );
+                  const canMarkServed =
+                    canUpdateOrders &&
+                    order.status !== 'SERVED' &&
+                    (hasReadyUnserved || order.status === 'READY');
+                  const isAddingHere = addingToOrderId === order._id;
+
+                  return (
+                    <div key={order._id} className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
+                      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
+                        <div className="flex items-center gap-2.5">
+                          <span className="text-sm font-semibold text-slate-900">{order.orderNumber}</span>
+                          <StatusBadge value={order.status} />
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {canMarkServed ? (
+                            <Button
+                              type="button"
+                              variant="success"
+                              size="sm"
+                              disabled={isBusy}
+                              onClick={() => handleServeAllReady(order)}
+                            >
+                              {isBusy ? 'Saving...' : 'Served'}
+                            </Button>
+                          ) : null}
+                          {canUpdateOrders ? (
+                            <Button
+                              type="button"
+                              variant="neutral"
+                              size="sm"
+                              disabled={isBusy}
+                              onClick={() => {
+                                setAddingToOrderId(isAddingHere ? '' : order._id);
+                                setAddItemMenuId('');
+                                setAddItemQty(1);
+                                setTableOrderError('');
+                              }}
+                            >
+                              {isAddingHere ? 'Close Add' : '+ Add'}
+                            </Button>
+                          ) : null}
+                          {canCancelOrders ? (
+                            <Button
+                              type="button"
+                              variant="dangerOutline"
+                              size="sm"
+                              disabled={isBusy}
+                              onClick={() => {
+                                setCancellationError('');
+                                setCancellationOrder(order);
+                              }}
+                            >
+                              Delete
+                            </Button>
+                          ) : null}
+                        </div>
+                      </div>
+
+                      {isAddingHere ? (
+                        <div className="mt-3 rounded-lg border border-brand-200 bg-brand-50/50 p-3">
+                          <div className="grid gap-2.5 sm:grid-cols-[minmax(0,1fr)_88px_auto]">
+                            <Select
+                              label="Menu Item"
+                              value={addItemMenuId}
+                              options={[{ label: 'Select item...', value: '' }].concat(
+                                menuItems.map((m) => ({
+                                  label: `${m.name} (${currency(m.price)})`,
+                                  value: m._id
+                                }))
+                              )}
+                              onChange={(e) => setAddItemMenuId(e.target.value)}
+                            />
+                            <Input
+                              label="Qty"
+                              type="number"
+                              min="1"
+                              value={addItemQty}
+                              onChange={(e) => setAddItemQty(Number(e.target.value || 1))}
+                            />
+                            <div className="flex items-end">
+                              <Button
+                                type="button"
+                                size="md"
+                                className="w-full sm:w-auto"
+                                disabled={isBusy || !addItemMenuId}
+                                onClick={() => handleAddItemToOrder(order._id)}
+                              >
+                                {isBusy ? 'Adding...' : 'Add & Print'}
+                              </Button>
+                            </div>
+                          </div>
+                        </div>
+                      ) : null}
+
+                      <div className="mt-3 divide-y divide-slate-100">
+                        {(order.items || []).map((item, idx) => {
+                          const readyQty = Number(item.readyQuantity || 0);
+                          const servedQty = Number(item.servedQuantity || 0);
+                          const unservedReady = Math.max(0, readyQty - servedQty);
+
+                          return (
+                            <div key={item._id || `${order._id}-${idx}`} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
+                              <div className="min-w-0">
+                                <p className="font-medium text-slate-900">
+                                  <span className="mr-1.5 text-slate-600">{item.quantity}×</span>
+                                  {item.name}
+                                </p>
+                                <p className="text-xs text-slate-500">
+                                  Ready {readyQty}/{item.quantity} · Served {servedQty}/{item.quantity}
+                                  {item.notes ? ` · ${item.notes}` : ''}
+                                </p>
+                              </div>
+
+                              <div className="flex items-center gap-2">
+                                <span className="font-medium text-slate-900 tabular-nums">
+                                  {currency(Number(item.price || 0) * Number(item.quantity || 0))}
+                                </span>
+                                {canUpdateOrders && unservedReady > 0 ? (
+                                  <Button
+                                    type="button"
+                                    variant="success"
+                                    size="sm"
+                                    disabled={isBusy}
+                                    onClick={() => handleServeItem(order._id, idx, 1)}
+                                  >
+                                    Serve
+                                  </Button>
+                                ) : null}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-2.5 text-sm">
+                        <span className="text-slate-500">Order Total</span>
+                        <span className="font-semibold text-slate-900 tabular-nums">
+                          {currency(order.total)}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-slate-50 px-5 py-3.5 sm:px-6">
+              <div className="flex items-center gap-2">
+                {canPlaceOrders ? (
+                  <Link
+                    to={`/orders/create?table=${selectedTable._id}&tableNumber=${encodeURIComponent(selectedTable.tableNumber)}`}
+                    className="inline-flex items-center rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
+                  >
+                    + New Order
+                  </Link>
+                ) : null}
+              </div>
+
+              <div className="flex items-center gap-2">
+                <Button type="button" variant="neutral" onClick={() => setShowTableOrdersModal(false)}>
+                  Close
+                </Button>
+                {canCollectPayments && selectedTableBillableOrders.length > 0 ? (
+                  <Button
+                    type="button"
+                    variant="success"
+                    onClick={() => {
+                      setShowTableOrdersModal(false);
+                      openPayoutForTable();
+                    }}
+                  >
+                    Payout ({currency(payoutTotal)})
+                  </Button>
+                ) : null}
+              </div>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {cancellationOrder ? (
+        <OrderCancellationDialog
+          order={cancellationOrder}
+          busy={cancellationBusy}
+          error={cancellationError}
+          onClose={() => !cancellationBusy && setCancellationOrder(null)}
+          onConfirm={confirmTableOrderCancellation}
+        />
+      ) : null}
+
+      {selectedTable && showPayoutModal ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-[1px]"
+          onClick={() => setShowPayoutModal(false)}
+        >
+          <div
+            className="flex max-h-[90vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-4 border-b border-slate-200 px-6 py-4">
+              <div>
+                <h3 className="text-lg font-semibold text-slate-900">
+                  Payout · Table {selectedTable.tableNumber}
+                </h3>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  Review order details and settle bill via Cash, QR, or Card
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowPayoutModal(false)}
+                className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+                aria-label="Close payout"
+              >
+                <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                  <path d="M18 6L6 18M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
+
+            <div className="flex-1 space-y-5 overflow-y-auto px-6 py-5">
+              {payoutSuccess ? (
+                <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm font-medium text-emerald-800">
+                  <p>{payoutSuccess}</p>
+                  <Button
+                    type="button"
+                    variant="success"
+                    size="sm"
+                    className="mt-3"
+                    onClick={() => {
+                      setShowPayoutModal(false);
+                      setSelectedTableId('');
+                    }}
+                  >
+                    Done
+                  </Button>
+                </div>
+              ) : null}
+
+              {selectedTableOrders.length === 0 && !payoutSuccess ? (
+                <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50 p-6 text-center text-sm text-slate-500">
+                  No active unpaid orders found for Table {selectedTable.tableNumber}.
+                </div>
+              ) : null}
+
+              {selectedTablePendingOrders.length > 0 ? (
+                <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
+                  {selectedTablePendingOrders.length} order(s) still in kitchen ({selectedTablePendingOrders.map((o) => o.orderNumber).join(', ')}). Only READY or SERVED orders can be paid out now.
+                </div>
+              ) : null}
+
+              {selectedTableOrders.length > 0 ? (
+                <div className="space-y-3">
+                  <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-500">Order Details</h4>
+                  {selectedTableOrders.map((order) => (
+                    <div key={order._id} className="rounded-xl border border-slate-200 bg-slate-50/50 p-3.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-sm font-semibold text-slate-900">{order.orderNumber}</span>
+                        <StatusBadge value={order.status} />
+                      </div>
+                      <div className="mt-2.5 divide-y divide-slate-100">
+                        {(order.items || []).map((item, idx) => (
+                          <div key={`${order._id}-${idx}`} className="flex items-center justify-between py-1.5 text-sm">
+                            <span className="text-slate-700">
+                              <span className="font-medium text-slate-900">{item.quantity}×</span> {item.name}
+                            </span>
+                            <span className="font-medium text-slate-900 tabular-nums">
+                              {currency(Number(item.price || 0) * Number(item.quantity || 0))}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : null}
+
+              {selectedTableBillableOrders.length > 0 ? (
+                <>
+                  <div className="rounded-xl border border-slate-200 bg-white p-4">
+                    <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-500">Bill Summary</h4>
+                    <div className="mt-3 space-y-2 text-sm">
+                      <div className="flex items-center justify-between text-slate-600">
+                        <span>Subtotal</span>
+                        <span className="font-medium text-slate-900 tabular-nums">{currency(payoutSubtotal)}</span>
+                      </div>
+                      <div className="flex items-center justify-between gap-4 text-slate-600">
+                        <span>Discount (%)</span>
+                        <input
+                          type="number"
+                          min="0"
+                          max="100"
+                          step="1"
+                          placeholder="0"
+                          value={payoutDiscountPercent}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setPayoutDiscountPercent(val);
+                            const pct = Math.min(100, Math.max(0, Number(val || 0)));
+                            const nextTotal = roundMoney(
+                              selectedTableBillableOrders.reduce((sum, order) => {
+                                const sub = getOrderSubtotal(order);
+                                return sum + (val === '' ? Number(order.total ?? sub) : Math.max(0, sub * (1 - pct / 100)));
+                              }, 0)
+                            );
+                            if (payoutMethod !== 'CASH') {
+                              setPayoutAmountPaid(String(nextTotal));
+                            }
+                          }}
+                          className="w-24 rounded-md border border-slate-300 bg-white px-2.5 py-1 text-right text-sm font-medium text-slate-900 tabular-nums outline-none focus:border-brand-500"
+                        />
+                      </div>
+                      {payoutDiscountAmount > 0 ? (
+                        <div className="flex items-center justify-between text-emerald-700">
+                          <span>Discount Applied</span>
+                          <span className="font-medium tabular-nums">−{currency(payoutDiscountAmount)}</span>
+                        </div>
+                      ) : null}
+                      <div className="flex items-center justify-between border-t border-slate-200 pt-2.5 text-base font-semibold text-slate-900">
+                        <span>Grand Total</span>
+                        <span className="text-lg text-brand-700 tabular-nums">{currency(payoutTotal)}</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="space-y-3">
+                    <span className="block text-xs font-semibold uppercase tracking-wider text-slate-500">
+                      Payment Method
+                    </span>
+                    <div className="grid grid-cols-3 gap-2">
+                      {[
+                        { label: 'Cash', value: 'CASH' },
+                        { label: 'QR', value: 'QR' },
+                        { label: 'Card', value: 'CARD' }
+                      ].map((method) => {
+                        const active = payoutMethod === method.value;
+                        return (
+                          <button
+                            key={method.value}
+                            type="button"
+                            onClick={() => {
+                              setPayoutMethod(method.value);
+                              setPayoutAmountPaid(String(payoutTotal));
+                              setPayoutError('');
+                            }}
+                            className={`rounded-xl border py-2.5 text-sm font-semibold transition ${
+                              active
+                                ? 'border-brand-600 bg-brand-50 text-brand-700 ring-1 ring-brand-600'
+                                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                            }`}
+                          >
+                            {method.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <Input
+                        label="Amount Received (NPR)"
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        value={payoutAmountPaid}
+                        onChange={(e) => setPayoutAmountPaid(e.target.value)}
+                      />
+                      <div className="flex flex-col justify-end rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2">
+                        <span className="text-xs text-slate-500">Change Return</span>
+                        <span className="text-base font-semibold text-slate-900 tabular-nums">
+                          {currency(payoutChangeAmount)}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                </>
+              ) : null}
+
+              {payoutError ? (
+                <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm text-rose-700">
+                  {payoutError}
+                </div>
+              ) : null}
+            </div>
+
+            <div className="flex items-center justify-end gap-2.5 border-t border-slate-200 bg-slate-50 px-6 py-4">
+              <Button type="button" variant="neutral" onClick={() => setShowPayoutModal(false)}>
+                Close
+              </Button>
+              {selectedTableBillableOrders.length > 0 ? (
+                <Button
+                  type="button"
+                  variant="success"
+                  onClick={submitTablePayout}
+                  disabled={payoutSubmitting}
+                >
+                  {payoutSubmitting ? 'Processing...' : `Pay ${currency(payoutTotal)} via ${payoutMethod}`}
+                </Button>
+              ) : null}
+            </div>
+          </div>
+        </div>
+      ) : null}
+
       {qrTable ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-          <div className="w-full max-w-2xl rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl">
+          <div className="max-h-[92dvh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl">
             <div className="flex items-start justify-between gap-3">
               <div>
                 <h4 className="text-lg font-bold text-slate-900">Permanent QR - Table {qrTable.tableNumber}</h4>
@@ -878,11 +1701,11 @@ const TablesPage = () => {
               </Button>
             </div>
 
-            <div className="mt-4 grid gap-4 md:grid-cols-[260px,1fr]">
+            <div className="mt-4 grid gap-4 md:grid-cols-[240px,1fr]">
               <img
                 src={qrImageUrlForTable(qrTable._id)}
                 alt={`QR for ${qrTable.tableNumber}`}
-                className="h-[260px] w-[260px] rounded-xl border border-slate-200 bg-white p-2"
+                className="mx-auto aspect-square w-full max-w-[240px] rounded-xl border border-slate-200 bg-white p-2"
               />
               <div className="space-y-3">
                 <p className="text-sm text-slate-700 break-all">

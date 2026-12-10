@@ -20,7 +20,15 @@ body {
   background-color: var(--surface-canvas);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  -webkit-tap-highlight-color: transparent;
   overflow-x: hidden;
+}
+
+button,
+a,
+select,
+input {
+  touch-action: manipulation;
 }
 
 #root {
@@ -84,7 +92,7 @@ body {
 
 @media (max-width: 767px) {
   .table-ui {
-    min-width: 720px;
+    min-width: 600px;
     font-size: 13px;
   }
 

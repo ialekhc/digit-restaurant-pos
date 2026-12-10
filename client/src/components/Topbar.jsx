@@ -23,10 +23,10 @@ const Topbar = ({ onMenu, user, onLogout }) => {
     .toUpperCase();
 
   return (
-    <header className="sticky top-0 z-10 flex h-14 items-center justify-between gap-4 border-b border-slate-200 bg-white/95 px-4 backdrop-blur sm:px-6 lg:px-8">
-      <div className="flex min-w-0 items-center gap-3">
+    <header className="sticky top-0 z-10 flex h-14 items-center justify-between gap-3 border-b border-slate-200 bg-white/95 px-3 backdrop-blur sm:px-5 lg:px-6 xl:px-8">
+      <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
         <button
-          className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-50 lg:hidden"
+          className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-50 lg:hidden"
           onClick={onMenu}
           type="button"
           aria-label="Open menu"
@@ -42,7 +42,7 @@ const Topbar = ({ onMenu, user, onLogout }) => {
         </div>
       </div>
 
-      <div className="flex items-center gap-3">
+      <div className="flex shrink-0 items-center gap-2.5 sm:gap-3">
         <span
           className="hidden items-center gap-1.5 text-xs text-slate-500 md:inline-flex"
           title="Live data refreshes automatically every 8 seconds"

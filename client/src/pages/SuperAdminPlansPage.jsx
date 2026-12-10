@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { planService } from '../api/services';
 import Panel from '../components/ui/Panel';
+import PageHeader from '../components/PageHeader';
 import Input from '../components/ui/Input';
 import Select from '../components/ui/Select';
 import Button from '../components/ui/Button';
@@ -101,8 +102,13 @@ const SuperAdminPlansPage = () => {
   };
 
   return (
-    <div className="space-y-5">
-      <Panel title="Plans & Features" subtitle="Manage active subscription plan distribution and package features">
+    <div className="space-y-6">
+      <PageHeader
+        title="Plans & Features"
+        subtitle="Configure subscription tiers, pricing, limits, and feature toggles."
+      />
+
+      <Panel title="Active Platform Plan">
         {error ? <p className="mb-3 text-sm text-rose-600">{error}</p> : null}
         {message ? <p className="mb-3 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm font-semibold text-emerald-700">{message}</p> : null}
 

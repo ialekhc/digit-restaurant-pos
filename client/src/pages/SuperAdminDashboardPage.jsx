@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import Panel from '../components/ui/Panel';
+import PageHeader from '../components/PageHeader';
+import Button from '../components/ui/Button';
 import StatusBadge from '../components/StatusBadge';
 import { reportService, vendorService } from '../api/services';
 import { currency, formatDateTime } from '../utils/format';
@@ -13,31 +15,25 @@ const percent = (value, total) => {
 
 const moneyCompact = (value) => currency(Number(value || 0));
 
-const KpiCard = ({ label, value, helper, tone = 'orange', marker }) => {
-  const tones = {
-    orange: 'border-brand-100 bg-brand-50/90 text-brand-800',
-    emerald: 'border-emerald-100 bg-emerald-50/90 text-emerald-800',
-    cyan: 'border-cyan-100 bg-cyan-50/90 text-cyan-800',
-    amber: 'border-amber-100 bg-amber-50/90 text-amber-800',
-    rose: 'border-rose-100 bg-rose-50/90 text-rose-800',
-    slate: 'border-slate-100 bg-slate-50/90 text-slate-800',
-    indigo: 'border-indigo-100 bg-indigo-50/90 text-indigo-800'
+const KpiCard = ({ label, value, helper, tone = 'orange' }) => {
+  const dots = {
+    orange: 'bg-brand-500',
+    emerald: 'bg-emerald-500',
+    cyan: 'bg-sky-500',
+    amber: 'bg-amber-500',
+    rose: 'bg-rose-500',
+    slate: 'bg-slate-400',
+    indigo: 'bg-indigo-500'
   };
 
   return (
-    <div className={`rounded-2xl border p-4 shadow-sm ${tones[tone] || tones.orange}`}>
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-xs font-bold uppercase tracking-wide opacity-70">{label}</p>
-          <p className="mt-2 truncate font-display text-2xl font-extrabold tracking-tight">{value}</p>
-        </div>
-        {marker ? (
-          <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-white/85 text-base font-black shadow-sm">
-            {marker}
-          </span>
-        ) : null}
+    <div className="app-card p-5">
+      <div className="flex items-center gap-2">
+        <span className={`h-2 w-2 rounded-full ${dots[tone] || dots.orange}`} aria-hidden="true" />
+        <p className="text-xs font-medium uppercase tracking-wide text-slate-500">{label}</p>
       </div>
-      {helper ? <p className="mt-2 text-sm font-medium opacity-75">{helper}</p> : null}
+      <p className="mt-2.5 truncate text-2xl font-semibold tracking-tight text-slate-900 tabular-nums">{value}</p>
+      {helper ? <p className="mt-1 text-xs text-slate-500">{helper}</p> : null}
     </div>
   );
 };
@@ -135,40 +131,33 @@ const SuperAdminDashboardPage = () => {
   const recentOrders = overview?.recent?.orders || [];
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
+      <PageHeader
+        title="Platform Overview"
+        subtitle="Vendors, subscriptions, users, and revenue across CuppaJoe?."
+        right={<Button variant="neutral" onClick={load}>Refresh</Button>}
+      />
+
       {error ? (
-        <div className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-semibold text-rose-700">
+        <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700">
           {error}
         </div>
       ) : null}
 
-      <Panel
-        title="Super Admin Dashboard"
-        subtitle="Platform control center for vendors, subscriptions, users, orders, and revenue."
-        right={
-          <button
-            className="inline-flex min-h-10 items-center justify-center rounded-xl border border-brand-200 bg-brand-50 px-4 py-2 text-sm font-bold text-brand-800 transition hover:bg-brand-100"
-            onClick={load}
-          >
-            Refresh
-          </button>
-        }
-      >
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <KpiCard label="Subscription Income" value={moneyCompact(subscriptionIncome)} helper="Collected from vendors" tone="emerald" marker="₨" />
-          <KpiCard label="Monthly Recurring Revenue" value={moneyCompact(monthlyRecurringRevenue)} helper="Estimated active MRR" tone="cyan" marker="MRR" />
-          <KpiCard label="Active Vendors" value={`${activeVendors}/${totalVendors}`} helper={`${vendorActivationRate}% vendor activation`} tone="orange" marker="V" />
-          <KpiCard label="Active Subscriptions" value={activeSubscriptions} helper={`${subscriptionAttachRate}% attached to vendors`} tone="amber" marker="S" />
-        </div>
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <KpiCard label="Subscription Income" value={moneyCompact(subscriptionIncome)} helper="Collected from vendors" tone="emerald" />
+        <KpiCard label="Monthly Recurring Revenue" value={moneyCompact(monthlyRecurringRevenue)} helper="Estimated active MRR" tone="cyan" />
+        <KpiCard label="Active Vendors" value={`${activeVendors} / ${totalVendors}`} helper={`${vendorActivationRate}% active`} tone="orange" />
+        <KpiCard label="Active Subscriptions" value={activeSubscriptions} helper={`${subscriptionAttachRate}% attached`} tone="amber" />
+      </div>
 
-        <div className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
-          <KpiCard label="Platform Revenue" value={moneyCompact(platformRevenue)} helper={`${summary.totalPayments || 0} payments`} tone="indigo" />
-          <KpiCard label="Total Users" value={summary.totalUsers || 0} helper={`${summary.activeUsers || 0} active`} tone="slate" />
-          <KpiCard label="Total Orders" value={summary.totalOrders || 0} helper="Across all vendors" tone="orange" />
-          <KpiCard label="Low Stock Alerts" value={summary.lowStockCount || 0} helper="Across inventory" tone={(summary.lowStockCount || 0) ? 'rose' : 'emerald'} />
-          <KpiCard label="Total Income" value={moneyCompact(paidRevenue)} helper="Platform + subscription" tone="emerald" />
-        </div>
-      </Panel>
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+        <KpiCard label="Platform Revenue" value={moneyCompact(platformRevenue)} helper={`${summary.totalPayments || 0} payments`} tone="indigo" />
+        <KpiCard label="Total Users" value={summary.totalUsers || 0} helper={`${summary.activeUsers || 0} active`} tone="slate" />
+        <KpiCard label="Total Orders" value={summary.totalOrders || 0} helper="Across all vendors" tone="orange" />
+        <KpiCard label="Low Stock Alerts" value={summary.lowStockCount || 0} helper="Across inventory" tone={(summary.lowStockCount || 0) ? 'rose' : 'emerald'} />
+        <KpiCard label="Total Income" value={moneyCompact(paidRevenue)} helper="Platform + subscription" tone="emerald" />
+      </div>
 
       <div className="grid gap-5 xl:grid-cols-12">
         <Panel title="Platform Health" subtitle="High-level readiness indicators" className="xl:col-span-4">

@@ -328,7 +328,7 @@ const OrderCreatePage = () => {
     tables.find((table) => table._id === orderState.table)?.tableNumber || tableNumberFromUrl || '';
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 pb-20 lg:pb-0">
       <PageHeader
         title="New Order"
         subtitle="Tap items to build the order, then send directly to kitchen and bar."
@@ -352,9 +352,9 @@ const OrderCreatePage = () => {
         }
       />
 
-      <div className="grid items-start gap-6 xl:grid-cols-12">
+      <div className="grid items-start gap-5 lg:grid-cols-12 lg:gap-6">
         {/* Left: Menu Browser */}
-        <div className="space-y-4 xl:col-span-8">
+        <div className="min-w-0 space-y-4 lg:col-span-7 xl:col-span-8">
           <div className="app-card p-4 sm:p-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="inline-flex flex-wrap gap-1 rounded-lg bg-slate-100 p-1">
@@ -482,7 +482,7 @@ const OrderCreatePage = () => {
         </div>
 
         {/* Right: Sticky Order Ticket */}
-        <div className="xl:sticky xl:top-20 xl:col-span-4">
+        <div id="order-ticket" className="min-w-0 lg:sticky lg:top-20 lg:col-span-5 xl:col-span-4">
           <div className="app-card overflow-hidden">
             <div className="border-b border-slate-200 px-5 py-4">
               <div className="flex items-center justify-between">
@@ -691,6 +691,25 @@ const OrderCreatePage = () => {
           </div>
         </div>
       </div>
+
+      {items.length > 0 ? (
+        <div className="fixed inset-x-0 bottom-0 z-20 border-t border-slate-200 bg-white/95 px-4 py-3 shadow-lg backdrop-blur lg:hidden">
+          <div className="mx-auto flex max-w-2xl items-center justify-between gap-3">
+            <div>
+              <p className="text-xs font-medium text-slate-500">
+                {totalItemCount} {totalItemCount === 1 ? 'item' : 'items'} in order
+              </p>
+              <p className="text-base font-semibold text-slate-900 tabular-nums">{currency(total)}</p>
+            </div>
+            <Button
+              type="button"
+              onClick={() => document.getElementById('order-ticket')?.scrollIntoView({ behavior: 'smooth' })}
+            >
+              Review Order ↓
+            </Button>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 };

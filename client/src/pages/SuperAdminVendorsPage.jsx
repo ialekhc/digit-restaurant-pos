@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { planService, vendorService } from '../api/services';
 import Panel from '../components/ui/Panel';
+import PageHeader from '../components/PageHeader';
 import Input from '../components/ui/Input';
 import Select from '../components/ui/Select';
 import Button from '../components/ui/Button';
@@ -32,6 +33,7 @@ const SuperAdminVendorsPage = () => {
   const [form, setForm] = useState(defaultForm);
   const [editingId, setEditingId] = useState('');
   const [editingVendorHasLogin, setEditingVendorHasLogin] = useState(false);
+  const [showForm, setShowForm] = useState(false);
   const [search, setSearch] = useState('');
   const [error, setError] = useState('');
   const [expandedVendorId, setExpandedVendorId] = useState('');
@@ -162,6 +164,7 @@ const SuperAdminVendorsPage = () => {
       loginActive: String(vendor.loginUser?.isActive ?? vendor.loginEnabled ?? true)
     });
     setEditingVendorHasLogin(Boolean(vendor.loginUser || vendor.loginEmail));
+    setShowForm(true);
     setError('');
   };
 
@@ -183,6 +186,27 @@ const SuperAdminVendorsPage = () => {
 
   return (
     <div className="space-y-5">
+      <PageHeader
+        title="Vendors"
+        subtitle="Manage onboarded restaurants, plans, and vendor owner logins."
+        right={
+          <Button
+            type="button"
+            onClick={() => {
+              if (showForm && editingId) {
+                setEditingId('');
+                setEditingVendorHasLogin(false);
+                setForm(defaultForm);
+              }
+              setShowForm((prev) => !prev);
+            }}
+          >
+            {showForm ? 'Close Form' : '+ Add Vendor'}
+          </Button>
+        }
+      />
+
+      {showForm ? (
       <Panel title={editingId ? 'Edit Vendor' : 'Create Vendor'} subtitle="Manage vendor profile and subscription setup">
         <form className="grid gap-3 md:grid-cols-2 lg:grid-cols-3" onSubmit={onSubmit}>
           <Input label="Vendor Name" value={form.vendorName} onChange={(e) => setForm((p) => ({ ...p, vendorName: e.target.value }))} />
@@ -272,25 +296,25 @@ const SuperAdminVendorsPage = () => {
           </div>
 
           <div className="lg:col-span-3 flex flex-wrap gap-2">
-            <Button type="submit">{editingId ? 'Update Vendor' : 'Create Vendor'}</Button>
-            {editingId ? (
-              <Button
-                type="button"
-                variant="secondary"
-                onClick={() => {
-                  setEditingId('');
-                  setEditingVendorHasLogin(false);
-                  setForm(defaultForm);
-                  setError('');
-                }}
-              >
-                Cancel
-              </Button>
-            ) : null}
+            <Button type="submit">{editingId ? 'Update Vendor' : 'Save Vendor'}</Button>
+            <Button
+              type="button"
+              variant="neutral"
+              onClick={() => {
+                setEditingId('');
+                setEditingVendorHasLogin(false);
+                setForm(defaultForm);
+                setError('');
+                setShowForm(false);
+              }}
+            >
+              Cancel
+            </Button>
           </div>
         </form>
         {error ? <p className="mt-2 text-sm text-rose-600">{error}</p> : null}
       </Panel>
+      ) : null}
 
       <Panel title="Vendors" subtitle="Track all vendors and their active subscription details">
         <div className="mb-3 grid gap-3 md:grid-cols-2">

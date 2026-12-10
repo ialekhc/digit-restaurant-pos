@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { planService, vendorService } from '../api/services';
 import Panel from '../components/ui/Panel';
+import PageHeader from '../components/PageHeader';
 import Select from '../components/ui/Select';
 import Input from '../components/ui/Input';
 import Button from '../components/ui/Button';
@@ -138,8 +139,13 @@ const SuperAdminSubscriptionsPage = () => {
   };
 
   return (
-    <div className="space-y-5">
-      <Panel title="Vendor Subscriptions" subtitle="Manage plan lifecycle and track subscription payment collection">
+    <div className="space-y-6">
+      <PageHeader
+        title="Subscriptions"
+        subtitle="Manage vendor subscription lifecycles and track payment collection."
+      />
+
+      <Panel title="Select Vendor">
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
           <Select
             label="Select Vendor"

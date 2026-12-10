@@ -17,7 +17,7 @@ const DashboardLayout = () => {
       <div className="min-w-0 lg:pl-64">
         <Topbar user={user} onMenu={() => setSidebarOpen(true)} onLogout={logout} />
 
-        <main className="p-4 sm:p-6 lg:p-8">
+        <main className="p-3 sm:p-5 lg:p-6 xl:p-8">
           <div className="mx-auto w-full max-w-[1440px] min-w-0">
             <Outlet />
           </div>

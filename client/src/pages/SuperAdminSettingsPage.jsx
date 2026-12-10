@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { planService, reportService } from '../api/services';
 import Panel from '../components/ui/Panel';
+import PageHeader from '../components/PageHeader';
 import Input from '../components/ui/Input';
 import Select from '../components/ui/Select';
 import Button from '../components/ui/Button';
@@ -108,33 +109,35 @@ const SuperAdminSettingsPage = () => {
   }
 
   return (
-    <div className="space-y-5">
-      {error ? (
-        <div className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-semibold text-rose-700">
-          {error}
-        </div>
-      ) : null}
-      {message ? (
-        <div className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-700">
-          {message}
-        </div>
-      ) : null}
-
-      <Panel
-        title="Super Admin Settings"
+    <div className="space-y-6">
+      <PageHeader
+        title="Platform Settings"
         subtitle="Configure platform-level defaults and monitor system readiness."
         right={
           <Button onClick={saveSettings} disabled={saving || !catalog}>
             {saving ? 'Saving...' : 'Save Settings'}
           </Button>
         }
-      >
+      />
+
+      {error ? (
+        <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700">
+          {error}
+        </div>
+      ) : null}
+      {message ? (
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-700">
+          {message}
+        </div>
+      ) : null}
+
+      <Panel title="System Health">
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           {platformHealth.map((item) => (
-            <div key={item.label} className="rounded-2xl border border-brand-100 bg-white/85 p-4 shadow-sm">
-              <p className="text-xs font-bold uppercase tracking-wide text-slate-500">{item.label}</p>
-              <p className="mt-2 font-display text-2xl font-extrabold text-slate-900">{item.value}</p>
-              <p className="mt-1 text-sm text-slate-500">{item.helper}</p>
+            <div key={item.label} className="rounded-xl border border-slate-200 bg-slate-50/50 p-4">
+              <p className="text-xs font-medium uppercase tracking-wide text-slate-500">{item.label}</p>
+              <p className="mt-2 text-2xl font-semibold text-slate-900 tabular-nums">{item.value}</p>
+              <p className="mt-1 text-xs text-slate-500">{item.helper}</p>
             </div>
           ))}
         </div>

@@ -114,23 +114,36 @@ const CustomerQrOrderPage = () => {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 p-4 md:p-6">
-      <div className="mx-auto max-w-5xl space-y-4">
-        <Panel title="Digital Table Menu" subtitle={table ? `Table ${table.tableNumber}` : 'Loading table info'}>
-          {error ? <p className="text-sm text-rose-600">{error}</p> : null}
-          {!error && !menuItems.length ? <p className="text-sm text-slate-600">No menu items available right now.</p> : null}
-        </Panel>
+    <div className="min-h-screen bg-slate-50">
+      <header className="bg-slate-900 px-4 py-4">
+        <div className="mx-auto flex max-w-5xl items-center justify-between gap-4">
+          <img src="/cuppajoe/logo-dark.png" alt="CuppaJoe?" className="h-9 w-auto object-contain" />
+          <span className="rounded-full bg-white/10 px-3 py-1 text-xs font-medium text-white">
+            {table ? `Table ${table.tableNumber}` : 'Table Menu'}
+          </span>
+        </div>
+      </header>
 
-        <Panel title="Menu by Type" subtitle="Choose a menu first, then add items to your table order">
-          <div className="mb-4 flex flex-wrap gap-2">
+      <div className="mx-auto max-w-5xl space-y-5 p-4 md:p-6">
+        {error ? (
+          <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</div>
+        ) : null}
+
+        <Panel title="Menu" subtitle="Tap items to add to your table order">
+          <div className="mb-4 inline-flex flex-wrap gap-1 rounded-lg bg-slate-100 p-1">
             {menuTabs.map((tab) => (
-              <Button
+              <button
                 key={tab.value}
-                variant={activeMenuType === tab.value ? 'primary' : 'secondary'}
+                type="button"
                 onClick={() => setActiveMenuType(tab.value)}
+                className={`rounded-md px-3.5 py-1.5 text-sm font-medium transition ${
+                  activeMenuType === tab.value
+                    ? 'bg-white text-slate-900 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
               >
                 {tab.label}
-              </Button>
+              </button>
             ))}
           </div>
           <div className="space-y-5">
