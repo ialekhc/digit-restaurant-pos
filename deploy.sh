@@ -2,8 +2,10 @@
 
 set -Eeuo pipefail
 
-PROJECT_DIR="/home/alekh/digit-restaurant-pos"
-BRANCH="main"
+PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+BRANCH="${DEPLOY_BRANCH:-main}"
+DEPLOY_PULL="${DEPLOY_PULL:-false}"
+RELOAD_NGINX="${RELOAD_NGINX:-false}"
 
 cd "$PROJECT_DIR"
 
@@ -20,16 +22,20 @@ POSTGRES_USER="${POSTGRES_USER:-postgres}"
 POSTGRES_PASSWORD="${POSTGRES_PASSWORD:-postgres}"
 POSTGRES_DB="${POSTGRES_DB:-restaurant_pos}"
 
-require_postgres_env() {
-  if [ -z "$POSTGRES_USER" ] || [ -z "$POSTGRES_PASSWORD" ] || [ -z "$POSTGRES_DB" ]; then
-    echo "POSTGRES_USER, POSTGRES_PASSWORD, and POSTGRES_DB are required for production deploy."
-    exit 1
+ensure_server_env() {
+  if [ ! -f "$PROJECT_DIR/server/.env" ] && [ -f "$PROJECT_DIR/server/.env.example" ]; then
+    echo "==> Creating server/.env from server/.env.example"
+    cp "$PROJECT_DIR/server/.env.example" "$PROJECT_DIR/server/.env"
+    if command -v openssl >/dev/null 2>&1; then
+      SECRET="$(openssl rand -hex 32)"
+      sed -i.bak "s|replace-with-a-strong-random-secret|${SECRET}|g" "$PROJECT_DIR/server/.env" && rm -f "$PROJECT_DIR/server/.env.bak"
+    fi
   fi
 }
 
 wait_for_postgres() {
   echo "==> Waiting for PostgreSQL"
-  for attempt in {1..30}; do
+  for _ in {1..30}; do
     if docker exec digit-pos-postgres pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB" >/dev/null 2>&1; then
       return 0
     fi
@@ -52,63 +58,57 @@ SELECT format('\''ALTER USER %I WITH PASSWORD %L'\'', :'\''db_user'\'', :'\''db_
 SQL'
 }
 
-require_postgres_env
+if [ "$DEPLOY_PULL" = "true" ]; then
+  echo "==> Pulling latest changes from origin/$BRANCH"
+  git fetch origin "+${BRANCH}:refs/remotes/origin/${BRANCH}"
+  git reset --hard "origin/$BRANCH"
+fi
 
-echo "==> Checking repository"
-git fetch origin "+${BRANCH}:refs/remotes/origin/${BRANCH}"
+ensure_server_env
 
-echo "==> Updating application code"
-git reset --hard "origin/$BRANCH"
-
-echo "==> Ensuring PostgreSQL is running"
+echo "==> Starting PostgreSQL"
 "${COMPOSE[@]}" up -d postgres
 wait_for_postgres
 sync_postgres_password
 
 echo "==> Backing up PostgreSQL"
 mkdir -p "$PROJECT_DIR/backups"
-
 BACKUP_FILE="$PROJECT_DIR/backups/restaurant_pos_$(date +%Y%m%d_%H%M%S).sql"
-
-docker exec digit-pos-postgres \
-  pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" \
-  > "$BACKUP_FILE"
+docker exec digit-pos-postgres pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" > "$BACKUP_FILE"
 
 if [ ! -s "$BACKUP_FILE" ]; then
   echo "Database backup failed or produced an empty file."
   exit 1
 fi
 
-echo "==> Building application containers only"
+echo "==> Building backend & frontend containers"
 "${COMPOSE[@]}" build backend frontend
 
-echo "==> Running database migrations"
+echo "==> Running database migrations & sync"
 "${COMPOSE[@]}" run --rm backend npm run db:migrate
-
-echo "==> Running production database sync"
 "${COMPOSE[@]}" run --rm backend npm run production:db:sync
 
-echo "==> Replacing application containers only"
+echo "==> Starting application containers"
 "${COMPOSE[@]}" up -d --no-deps backend frontend
 
-echo "==> Waiting for services"
-sleep 10
+echo "==> Waiting for health checks"
+for _ in {1..20}; do
+  if curl --fail --silent http://127.0.0.1:5500/api/health >/dev/null && curl --fail --silent http://127.0.0.1:3005 >/dev/null; then
+    break
+  fi
+  sleep 2
+done
 
-echo "==> Checking backend"
-curl --fail --silent --show-error \
-  http://127.0.0.1:5500/api/health >/dev/null
+curl --fail --silent --show-error http://127.0.0.1:5500/api/health >/dev/null
+curl --fail --silent --show-error http://127.0.0.1:3005 >/dev/null
 
-echo "==> Checking frontend"
-curl --fail --silent --show-error \
-  http://127.0.0.1:3005 >/dev/null
-
-echo "==> Checking Nginx"
-sudo nginx -t
-sudo systemctl reload nginx
-
-echo "==> Checking public website"
-curl --fail --silent --show-error \
-  https://digitnp.com >/dev/null
+if [ "$RELOAD_NGINX" = "true" ] && command -v nginx >/dev/null 2>&1; then
+  echo "==> Reloading Nginx"
+  sudo nginx -t
+  sudo systemctl reload nginx
+fi
 
 echo "Deployment completed successfully."
-echo "Database backup: $BACKUP_FILE"
+echo "Frontend: http://127.0.0.1:3005"
+echo "Backend:  http://127.0.0.1:5500/api/health"
+echo "Backup:   $BACKUP_FILE"
