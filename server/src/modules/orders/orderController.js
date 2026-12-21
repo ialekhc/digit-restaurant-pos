@@ -121,7 +121,7 @@ const reconcileOrderStatusFromItems = async (order) => {
 };
 
 export const getOrders = asyncHandler(async (req, res) => {
-  const { status = '', orderType = '', table = '', date = '', search = '', kitchenSection = '' } = req.query;
+  const { status = '', orderType = '', table = '', date = '', search = '', kitchenSection = '', includePaymentStatus } = req.query;
 
   const query = {};
   if (status) query.status = status;
@@ -155,7 +155,17 @@ export const getOrders = asyncHandler(async (req, res) => {
 
   await Promise.all(data.map((order) => reconcileOrderStatusFromItems(order)));
 
-  res.json({ data });
+  if (includePaymentStatus !== 'true' || !data.length) return res.json({ data });
+
+  const payments = await Payment.find({ order: { $in: data.map((order) => order._id) } })
+    .select('order paymentStatus');
+  const paymentStatusByOrder = new Map(payments.map((payment) => [String(payment.order), payment.paymentStatus]));
+  res.json({
+    data: data.map((order) => ({
+      ...order.toObject(),
+      paymentStatus: paymentStatusByOrder.get(String(order._id)) ?? null
+    }))
+  });
 });
 
 export const createOrder = asyncHandler(async (req, res) => {
