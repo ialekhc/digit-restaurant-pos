@@ -10,8 +10,8 @@ const modules = [
     description: 'Fast dine-in, takeaway, and QR ordering with instant routing to the right station.'
   },
   {
-    title: 'Kitchen, Bar & Smoke',
-    description: 'Dedicated live preparation queues so every station knows what to make next.'
+    title: 'Order Preparation',
+    description: 'Print kitchen and bar tickets and track preparation from the Orders page.'
   },
   {
     title: 'Billing & Receipts',
@@ -75,7 +75,7 @@ const HomePage = () => {
             Simple, fast POS for every part of your restaurant.
           </h1>
           <p className="mt-4 text-base leading-relaxed text-slate-600 sm:text-lg">
-            Manage tables, orders, kitchen displays, billing, inventory, and sales reports from one clean workspace built for restaurant teams.
+            Manage tables, orders, preparation tickets, billing, inventory, and sales reports from one clean workspace built for restaurant teams.
           </p>
 
           <div className="mt-8 flex flex-wrap items-center gap-3">

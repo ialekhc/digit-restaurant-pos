@@ -342,12 +342,6 @@ const OrderCreatePage = () => {
                 Table {selectedTableName} Orders
               </Link>
             ) : null}
-            <Link
-              to="/kitchen"
-              className="inline-flex items-center rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
-            >
-              Kitchen Queue
-            </Link>
           </>
         }
       />

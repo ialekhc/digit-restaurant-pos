@@ -256,7 +256,7 @@ export const ROLE_LOGIN_PRESETS = [
     label: 'Kitchen',
     email: 'kitchen@restaurant.local',
     password: 'Kitchen@12345',
-    description: 'Kitchen display and order prep updates'
+    description: 'Order preparation and status updates'
   },
   {
     role: ROLES.BARISTA,
@@ -291,9 +291,6 @@ export const PAGE_TITLES = {
   '/tables': 'Tables',
   '/orders': 'Orders',
   '/orders/create': 'Create Order',
-  '/kitchen': 'Kitchen Display',
-  '/bar': 'Bar Display',
-  '/smoke-display': 'Smoke Display',
   '/billing': 'Billing & Payments',
   '/register-dashboard': 'Register Dashboard',
   '/cash-register': 'Cash Register',
@@ -313,8 +310,8 @@ export const DEFAULT_ROUTE_BY_ROLE = {
   [ROLES.MANAGER]: '/orders',
   [ROLES.CASHIER]: '/billing',
   [ROLES.WAITER]: '/orders/create',
-  [ROLES.KITCHEN]: '/kitchen',
-  [ROLES.BARISTA]: '/bar',
+  [ROLES.KITCHEN]: '/orders',
+  [ROLES.BARISTA]: '/orders',
   [ROLES.CUSTOMER]: '/orders'
 };
 

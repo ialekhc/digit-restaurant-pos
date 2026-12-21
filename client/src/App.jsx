@@ -17,9 +17,6 @@ const ComboPlatterItemsPage = lazy(() => import('./pages/ComboPlatterItemsPage')
 const TablesPage = lazy(() => import('./pages/TablesPage'));
 const OrdersPage = lazy(() => import('./pages/OrdersPage'));
 const OrderCreatePage = lazy(() => import('./pages/OrderCreatePage'));
-const KitchenPage = lazy(() => import('./pages/KitchenPage'));
-const BarDisplayPage = lazy(() => import('./pages/BarDisplayPage'));
-const SmokeDisplayPage = lazy(() => import('./pages/SmokeDisplayPage'));
 const BillingPage = lazy(() => import('./pages/BillingPage'));
 const RegisterDashboardPage = lazy(() => import('./pages/RegisterDashboardPage'));
 const CashRegisterPage = lazy(() => import('./pages/CashRegisterPage'));
@@ -97,18 +94,6 @@ const App = () => {
 
           <Route element={<ProtectedRoute anyPermissions={[PERMISSIONS.ORDER_VIEW, PERMISSIONS.KITCHEN_VIEW_ORDERS]} />}>
             <Route path="/orders" element={<OrdersPage />} />
-          </Route>
-
-          <Route element={<ProtectedRoute permission={PERMISSIONS.KITCHEN_VIEW_ORDERS} />}>
-            <Route path="/kitchen" element={<KitchenPage />} />
-          </Route>
-
-          <Route element={<ProtectedRoute permission={PERMISSIONS.KITCHEN_VIEW_ORDERS} />}>
-            <Route path="/bar" element={<BarDisplayPage />} />
-          </Route>
-
-          <Route element={<ProtectedRoute permission={PERMISSIONS.KITCHEN_VIEW_ORDERS} />}>
-            <Route path="/smoke-display" element={<SmokeDisplayPage />} />
           </Route>
 
           <Route element={<ProtectedRoute anyPermissions={[PERMISSIONS.PAYMENT_VIEW, PERMISSIONS.CASH_REGISTER_VIEW, PERMISSIONS.REPORT_OWN_SHIFT, PERMISSIONS.REPORT_BRANCH_SALES]} />}>
