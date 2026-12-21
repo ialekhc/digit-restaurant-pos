@@ -2,6 +2,8 @@ import axios from 'axios';
 
 export const DATA_REFRESH_EVENT = 'rms:data-refresh';
 export const ORDERS_SYNCED_EVENT = 'rms:orders-synced';
+export const BRANCH_CHANGED_EVENT = 'rms:branch-changed';
+export const ACTIVE_BRANCH_KEY = 'rms_active_branch_id';
 
 const mutationMethods = new Set(['post', 'put', 'patch', 'delete']);
 const knownOrderIds = new Set();
@@ -55,6 +57,10 @@ api.interceptors.request.use((config) => {
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
   }
+  const activeBranchId = localStorage.getItem(ACTIVE_BRANCH_KEY);
+  if (activeBranchId) {
+    config.headers['x-branch-id'] = activeBranchId;
+  }
   return config;
 });
 
@@ -68,6 +74,7 @@ api.interceptors.response.use(
     if (error.response?.status === 401) {
       localStorage.removeItem('rms_token');
       localStorage.removeItem('rms_user');
+      localStorage.removeItem(ACTIVE_BRANCH_KEY);
       if (window.location.pathname !== '/login') {
         window.location.href = '/login';
       }

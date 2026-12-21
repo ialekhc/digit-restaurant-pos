@@ -51,13 +51,16 @@ const LoginPage = () => {
       </div>
 
       <main className="mx-auto my-8 w-full max-w-md">
-        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-          <div className="flex flex-col items-center bg-slate-900 px-6 py-6 text-center">
-            <img src="/cuppajoe/logo-dark.png" alt="CuppaJoe?" className="h-14 w-auto object-contain" />
-            <p className="mt-2 text-xs font-medium text-slate-400">by Digit Nepal</p>
+        <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
+          <div className="mb-6 flex items-center gap-3 border-b border-slate-100 pb-5">
+            <img src="/digit-nepal/mark-light.png" alt="Digit Nepal" className="h-9 w-9 rounded-lg object-cover ring-1 ring-slate-200" />
+            <div>
+              <p className="text-sm font-semibold text-slate-900">Digit Restaurant POS</p>
+              <p className="text-xs text-slate-500">by Digit Nepal</p>
+            </div>
           </div>
 
-          <div className="p-6 sm:p-8">
+          <div>
             <div className="mb-6">
               <h1 className="text-xl font-semibold tracking-tight text-slate-900">Sign in</h1>
               <p className="mt-1 text-sm text-slate-500">
@@ -102,7 +105,7 @@ const LoginPage = () => {
       </main>
 
       <footer className="text-center text-xs text-slate-400">
-        CuppaJoe? by Digit Nepal
+        Digit Restaurant Management System · by Digit Nepal
       </footer>
     </div>
   );

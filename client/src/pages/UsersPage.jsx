@@ -92,6 +92,8 @@ const UsersPage = () => {
   const { user } = useAuth();
   const [users, setUsers] = useState([]);
   const [vendors, setVendors] = useState([]);
+  const [myBranches, setMyBranches] = useState([]);
+  const [selectedBranchIds, setSelectedBranchIds] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [sortBy, setSortBy] = useState('createdAt');
@@ -136,12 +138,14 @@ const UsersPage = () => {
   const fetchUsers = async (showLoading = true) => {
     if (showLoading) setLoading(true);
     try {
-      const [userData, vendorData] = await Promise.all([
+      const [userData, vendorData, branchData] = await Promise.all([
         userService.list({ search }),
-        canChooseVendor ? vendorService.list() : Promise.resolve([])
+        canChooseVendor ? vendorService.list() : Promise.resolve([]),
+        !canChooseVendor ? vendorService.myBranches().catch(() => []) : Promise.resolve([])
       ]);
       setUsers(userData);
       setVendors(vendorData);
+      setMyBranches(Array.isArray(branchData) ? branchData : []);
     } finally {
       setLoading(false);
     }
@@ -158,7 +162,8 @@ const UsersPage = () => {
     try {
       const payload = {
         ...values,
-        isActive: values.isActive === 'true'
+        isActive: values.isActive === 'true',
+        branchIds: selectedBranchIds
       };
 
       if (!payload.password) delete payload.password;
@@ -180,6 +185,7 @@ const UsersPage = () => {
 
       reset(defaultValues);
       setEditing(null);
+      setSelectedBranchIds([]);
       setShowForm(false);
       fetchUsers();
     } catch (err) {
@@ -189,6 +195,7 @@ const UsersPage = () => {
 
   const startEdit = (item) => {
     setEditing(item);
+    setSelectedBranchIds(Array.isArray(item.branchIds) ? item.branchIds.map(String) : []);
     setShowForm(true);
     const fallbackRole = roleOptions[0]?.value || 'WAITER';
     reset({
@@ -302,6 +309,42 @@ const UsersPage = () => {
             {...register('isActive')}
           />
 
+          {myBranches.length > 0 ? (
+            <div className="md:col-span-2 lg:col-span-3">
+              <p className="mb-1.5 text-sm font-medium text-slate-700">
+                Branch Access <span className="text-xs font-normal text-slate-400">(leave unchecked for All Branches)</span>
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {myBranches.map((branch) => {
+                  const checked = selectedBranchIds.includes(String(branch._id));
+                  return (
+                    <label
+                      key={branch._id}
+                      className={`inline-flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
+                        checked
+                          ? 'border-brand-500 bg-brand-50 text-brand-700'
+                          : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        className="h-3.5 w-3.5 rounded border-slate-300 text-brand-600 focus:ring-brand-500"
+                        checked={checked}
+                        onChange={(e) => {
+                          const id = String(branch._id);
+                          setSelectedBranchIds((prev) =>
+                            e.target.checked ? [...prev, id] : prev.filter((x) => x !== id)
+                          );
+                        }}
+                      />
+                      <span>{branch.name}</span>
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+          ) : null}
+
           <div className="md:col-span-2 lg:col-span-3 flex gap-2">
             <Button type="submit" disabled={isSubmitting}>{editing ? 'Update User' : 'Save User'}</Button>
             <Button
@@ -309,6 +352,7 @@ const UsersPage = () => {
               variant="neutral"
               onClick={() => {
                 setEditing(null);
+                setSelectedBranchIds([]);
                 reset(defaultValues);
                 setShowForm(false);
               }}
@@ -356,6 +400,7 @@ const UsersPage = () => {
                 <th className="px-3 py-2"><SortHeader label="Email" sortKey="email" /></th>
                 <th className="px-3 py-2"><SortHeader label="Role" sortKey="role" /></th>
                 <th className="px-3 py-2"><SortHeader label="Vendor" sortKey="vendor" /></th>
+                <th className="px-3 py-2">Branches</th>
                 <th className="px-3 py-2">Phone</th>
                 <th className="px-3 py-2"><SortHeader label="Status" sortKey="status" /></th>
                 <th className="px-3 py-2"><SortHeader label="Created" sortKey="createdAt" /></th>
@@ -369,6 +414,22 @@ const UsersPage = () => {
                   <td className="px-3 py-2">{item.email}</td>
                   <td className="px-3 py-2">{item.role}</td>
                   <td className="px-3 py-2">{getVendorLabel(item)}</td>
+                  <td className="px-3 py-2">
+                    {Array.isArray(item.branchIds) && item.branchIds.length ? (
+                      <div className="flex flex-wrap gap-1">
+                        {item.branchIds.map((bid) => {
+                          const found = myBranches.find((b) => String(b._id) === String(bid));
+                          return (
+                            <span key={bid} className="rounded bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">
+                              {found?.name || bid}
+                            </span>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <span className="text-xs text-slate-400">All Branches</span>
+                    )}
+                  </td>
                   <td className="px-3 py-2">{item.phone || '-'}</td>
                   <td className="px-3 py-2">{item.isActive ? 'Active' : 'Inactive'}</td>
                   <td className="px-3 py-2">{formatDateTime(item.createdAt)}</td>
@@ -382,7 +443,7 @@ const UsersPage = () => {
               ))}
               {!sortedUsers.length ? (
                 <tr>
-                  <td className="px-3 py-6 text-center text-sm text-slate-500" colSpan={8}>
+                  <td className="px-3 py-6 text-center text-sm text-slate-500" colSpan={9}>
                     No users found for the current search.
                   </td>
                 </tr>

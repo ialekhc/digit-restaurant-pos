@@ -27,6 +27,15 @@ const defaultForm = {
   loginActive: 'true'
 };
 
+const defaultBranchForm = {
+  name: '',
+  code: '',
+  phone: '',
+  address: '',
+  isMainBranch: false,
+  isActive: 'true'
+};
+
 const SuperAdminVendorsPage = () => {
   const [vendors, setVendors] = useState([]);
   const [catalog, setCatalog] = useState(null);
@@ -34,9 +43,22 @@ const SuperAdminVendorsPage = () => {
   const [editingId, setEditingId] = useState('');
   const [editingVendorHasLogin, setEditingVendorHasLogin] = useState(false);
   const [showForm, setShowForm] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [search, setSearch] = useState('');
   const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
   const [expandedVendorId, setExpandedVendorId] = useState('');
+  const [branchVendorId, setBranchVendorId] = useState('');
+  const [branchForm, setBranchForm] = useState(defaultBranchForm);
+  const [editingBranchId, setEditingBranchId] = useState('');
+  const [branchSaving, setBranchSaving] = useState(false);
+  const [branchError, setBranchError] = useState('');
+  const [branchSuccess, setBranchSuccess] = useState('');
+
+  const branchVendor = useMemo(
+    () => vendors.find((v) => v._id === branchVendorId) || null,
+    [vendors, branchVendorId]
+  );
 
   const load = async () => {
     const [vendorData, catalogData] = await Promise.all([vendorService.list(), planService.catalog()]);
@@ -48,7 +70,72 @@ const SuperAdminVendorsPage = () => {
     load();
   }, []);
 
-  useAutoRefresh(load, { enabled: !editingId });
+  useAutoRefresh(load, { enabled: !showForm && !editingId && !branchVendorId });
+
+  const openBranchesModal = (vendor) => {
+    setBranchVendorId(vendor._id);
+    setBranchForm(defaultBranchForm);
+    setEditingBranchId('');
+    setBranchError('');
+    setBranchSuccess('');
+  };
+
+  const onSaveBranch = async (e) => {
+    e.preventDefault();
+    if (!branchVendor) return;
+    setBranchError('');
+    setBranchSuccess('');
+
+    if (!branchForm.name.trim()) {
+      setBranchError('Branch name is required');
+      return;
+    }
+
+    const payload = {
+      name: branchForm.name.trim(),
+      code: branchForm.code.trim(),
+      phone: branchForm.phone.trim(),
+      address: branchForm.address.trim(),
+      isMainBranch: branchForm.isMainBranch,
+      isActive: branchForm.isActive === 'true'
+    };
+
+    setBranchSaving(true);
+    try {
+      if (editingBranchId) {
+        await vendorService.updateBranch(branchVendor._id, editingBranchId, payload);
+        setBranchSuccess(`Branch "${payload.name}" updated.`);
+      } else {
+        await vendorService.addBranch(branchVendor._id, payload);
+        setBranchSuccess(`Branch "${payload.name}" added.`);
+      }
+      setEditingBranchId('');
+      setBranchForm(defaultBranchForm);
+      await load();
+    } catch (err) {
+      setBranchError(err.response?.data?.message || err.message || 'Failed to save branch');
+    } finally {
+      setBranchSaving(false);
+    }
+  };
+
+  const onDeleteBranch = async (branch) => {
+    if (!branchVendor) return;
+    if (!window.confirm(`Delete branch "${branch.name}"?`)) return;
+    setBranchError('');
+    setBranchSuccess('');
+    try {
+      await vendorService.deleteBranch(branchVendor._id, branch._id);
+      if (editingBranchId === branch._id) {
+        setEditingBranchId('');
+        setBranchForm(defaultBranchForm);
+      }
+      setBranchSuccess(`Branch "${branch.name}" deleted.`);
+      await load();
+    } catch (err) {
+      setBranchError(err.response?.data?.message || err.message || 'Failed to delete branch');
+    }
+  };
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -74,6 +161,7 @@ const SuperAdminVendorsPage = () => {
   const onSubmit = async (e) => {
     e.preventDefault();
     setError('');
+    setSuccess('');
 
     if (!form.vendorName.trim()) {
       setError('Vendor name is required');
@@ -81,7 +169,7 @@ const SuperAdminVendorsPage = () => {
     }
 
     const topPayload = {
-      vendorName: form.vendorName,
+      vendorName: form.vendorName.trim(),
       phone: form.phone,
       address: form.address,
       notes: form.notes,
@@ -121,23 +209,29 @@ const SuperAdminVendorsPage = () => {
       };
     }
 
+    setSaving(true);
     try {
       if (editingId) {
         await vendorService.update(editingId, topPayload);
         await vendorService.updateSubscription(editingId, subscriptionPayload);
+        setSuccess(`Vendor "${topPayload.vendorName}" updated.`);
       } else {
         await vendorService.create({
           ...topPayload,
           subscription: subscriptionPayload
         });
+        setSuccess(`Vendor "${topPayload.vendorName}" created.`);
       }
 
       setEditingId('');
       setEditingVendorHasLogin(false);
       setForm(defaultForm);
+      setShowForm(false);
       await load();
     } catch (err) {
-      setError(err.response?.data?.message || 'Failed to save vendor');
+      setError(err.response?.data?.message || err.message || 'Failed to save vendor');
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -193,6 +287,8 @@ const SuperAdminVendorsPage = () => {
           <Button
             type="button"
             onClick={() => {
+              setError('');
+              setSuccess('');
               if (showForm && editingId) {
                 setEditingId('');
                 setEditingVendorHasLogin(false);
@@ -205,6 +301,12 @@ const SuperAdminVendorsPage = () => {
           </Button>
         }
       />
+
+      {success ? (
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-700">
+          {success}
+        </div>
+      ) : null}
 
       {showForm ? (
       <Panel title={editingId ? 'Edit Vendor' : 'Create Vendor'} subtitle="Manage vendor profile and subscription setup">
@@ -296,7 +398,9 @@ const SuperAdminVendorsPage = () => {
           </div>
 
           <div className="lg:col-span-3 flex flex-wrap gap-2">
-            <Button type="submit">{editingId ? 'Update Vendor' : 'Save Vendor'}</Button>
+            <Button type="submit" disabled={saving}>
+              {saving ? 'Saving...' : editingId ? 'Update Vendor' : 'Save Vendor'}
+            </Button>
             <Button
               type="button"
               variant="neutral"
@@ -334,6 +438,7 @@ const SuperAdminVendorsPage = () => {
                 <th>Total Paid</th>
                 <th>Next Billing</th>
                 <th>Login Access</th>
+                <th>Branches</th>
                 <th>Users</th>
                 <th>Actions</th>
               </tr>
@@ -364,6 +469,15 @@ const SuperAdminVendorsPage = () => {
                     </td>
                     <td>
                       <Button
+                        variant="neutral"
+                        size="sm"
+                        onClick={() => openBranchesModal(vendor)}
+                      >
+                        {vendor.branches?.length || 0} Branches
+                      </Button>
+                    </td>
+                    <td>
+                      <Button
                         variant="secondary"
                         size="sm"
                         onClick={() => setExpandedVendorId((current) => (current === vendor._id ? '' : vendor._id))}
@@ -386,7 +500,7 @@ const SuperAdminVendorsPage = () => {
                   </tr>
                   {expandedVendorId === vendor._id ? (
                     <tr>
-                      <td colSpan={11} className="bg-brand-50/60">
+                      <td colSpan={12} className="bg-brand-50/60">
                         <div className="rounded-xl border border-brand-100 bg-white p-3">
                           <p className="mb-2 text-sm font-semibold text-slate-800">Users in {vendor.vendorName}</p>
                           {vendor.users?.length ? (
@@ -432,6 +546,7 @@ const SuperAdminVendorsPage = () => {
                 <p>Amount: {currency(vendor.subscription?.amount || 0)}</p>
                 <p>Total Paid: {currency(vendor.totalPaid || 0)}</p>
                 <p>Next Billing: {formatDate(vendor.subscription?.nextBillingDate)}</p>
+                <p>Branches: {vendor.branches?.length || 0}</p>
                 <p>Users: {vendor.userCount || vendor.users?.length || 0}</p>
                 <p>
                   Login: {vendor.loginUser?.email || vendor.loginEmail || 'Not created'}
@@ -443,7 +558,14 @@ const SuperAdminVendorsPage = () => {
                   ) : null}
                 </p>
               </div>
-              <div className="mt-3 flex gap-2">
+              <div className="mt-3 flex flex-wrap gap-2">
+                <Button
+                  variant="neutral"
+                  size="sm"
+                  onClick={() => openBranchesModal(vendor)}
+                >
+                  Branches ({vendor.branches?.length || 0})
+                </Button>
                 <Button
                   variant="secondary"
                   size="sm"
@@ -480,6 +602,194 @@ const SuperAdminVendorsPage = () => {
           {!filtered.length ? <p className="rounded-xl bg-white p-4 text-sm text-slate-500">No vendors found</p> : null}
         </div>
       </Panel>
+
+      {branchVendor ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-[1px]"
+          onClick={() => setBranchVendorId('')}
+        >
+          <div
+            className="flex max-h-[92dvh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-4 border-b border-slate-200 px-5 py-4 sm:px-6">
+              <div>
+                <h3 className="text-lg font-semibold text-slate-900">
+                  Branches · {branchVendor.vendorName}
+                </h3>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  Create and manage multiple branches for this vendor
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setBranchVendorId('')}
+                className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+                aria-label="Close branches modal"
+              >
+                <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                  <path d="M18 6L6 18M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
+
+            <div className="flex-1 space-y-5 overflow-y-auto px-5 py-4 sm:px-6">
+              {branchError ? (
+                <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm text-rose-700">
+                  {branchError}
+                </div>
+              ) : null}
+              {branchSuccess ? (
+                <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-sm font-medium text-emerald-700">
+                  {branchSuccess}
+                </div>
+              ) : null}
+
+              <form onSubmit={onSaveBranch} className="rounded-xl border border-slate-200 bg-slate-50/70 p-4">
+                <h4 className="mb-3 text-sm font-semibold text-slate-900">
+                  {editingBranchId ? 'Edit Branch' : 'Add New Branch'}
+                </h4>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <Input
+                    label="Branch Name"
+                    placeholder="e.g. Lakeside Branch"
+                    value={branchForm.name}
+                    onChange={(e) => setBranchForm((p) => ({ ...p, name: e.target.value }))}
+                  />
+                  <Input
+                    label="Branch Code (optional)"
+                    placeholder="e.g. LAKESIDE"
+                    value={branchForm.code}
+                    onChange={(e) => setBranchForm((p) => ({ ...p, code: e.target.value }))}
+                  />
+                  <Input
+                    label="Phone"
+                    placeholder="e.g. 9800000000"
+                    value={branchForm.phone}
+                    onChange={(e) => setBranchForm((p) => ({ ...p, phone: e.target.value }))}
+                  />
+                  <Input
+                    label="Address"
+                    placeholder="e.g. Pokhara-6"
+                    value={branchForm.address}
+                    onChange={(e) => setBranchForm((p) => ({ ...p, address: e.target.value }))}
+                  />
+                  <Select
+                    label="Status"
+                    value={branchForm.isActive}
+                    options={[
+                      { label: 'Active', value: 'true' },
+                      { label: 'Inactive', value: 'false' }
+                    ]}
+                    onChange={(e) => setBranchForm((p) => ({ ...p, isActive: e.target.value }))}
+                  />
+                  <label className="flex items-center gap-2.5 pt-6 text-sm font-medium text-slate-700">
+                    <input
+                      type="checkbox"
+                      className="h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500"
+                      checked={branchForm.isMainBranch}
+                      onChange={(e) => setBranchForm((p) => ({ ...p, isMainBranch: e.target.checked }))}
+                    />
+                    <span>Set as Main Branch</span>
+                  </label>
+                </div>
+
+                <div className="mt-4 flex flex-wrap gap-2">
+                  <Button type="submit" disabled={branchSaving}>
+                    {branchSaving ? 'Saving...' : editingBranchId ? 'Update Branch' : '+ Add Branch'}
+                  </Button>
+                  {editingBranchId ? (
+                    <Button
+                      type="button"
+                      variant="neutral"
+                      onClick={() => {
+                        setEditingBranchId('');
+                        setBranchForm(defaultBranchForm);
+                        setBranchError('');
+                      }}
+                    >
+                      Cancel Edit
+                    </Button>
+                  ) : null}
+                </div>
+              </form>
+
+              <div className="space-y-2.5">
+                <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                  Existing Branches ({branchVendor.branches?.length || 0})
+                </h4>
+                {!(branchVendor.branches || []).length ? (
+                  <p className="rounded-xl border border-dashed border-slate-200 bg-slate-50 py-6 text-center text-sm text-slate-400">
+                    No branches added yet. Create the first branch above.
+                  </p>
+                ) : (
+                  (branchVendor.branches || []).map((branch) => (
+                    <div
+                      key={branch._id}
+                      className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3.5"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-sm font-semibold text-slate-900">{branch.name}</span>
+                          <span className="rounded bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">
+                            {branch.code}
+                          </span>
+                          {branch.isMainBranch ? (
+                            <span className="rounded bg-brand-50 px-2 py-0.5 text-[11px] font-medium text-brand-700">
+                              Main Branch
+                            </span>
+                          ) : null}
+                          <StatusBadge value={branch.isActive !== false ? 'ACTIVE' : 'INACTIVE'} />
+                        </div>
+                        <p className="mt-1 text-xs text-slate-500">
+                          {branch.address || 'No address'} {branch.phone ? `· ${branch.phone}` : ''}
+                        </p>
+                      </div>
+
+                      <div className="flex items-center gap-1.5">
+                        <Button
+                          type="button"
+                          variant="neutral"
+                          size="sm"
+                          onClick={() => {
+                            setEditingBranchId(branch._id);
+                            setBranchError('');
+                            setBranchSuccess('');
+                            setBranchForm({
+                              name: branch.name || '',
+                              code: branch.code || '',
+                              phone: branch.phone || '',
+                              address: branch.address || '',
+                              isMainBranch: Boolean(branch.isMainBranch),
+                              isActive: String(branch.isActive !== false)
+                            });
+                          }}
+                        >
+                          Edit
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="dangerOutline"
+                          size="sm"
+                          onClick={() => onDeleteBranch(branch)}
+                        >
+                          Delete
+                        </Button>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+
+            <div className="flex justify-end border-t border-slate-200 bg-slate-50 px-5 py-3.5 sm:px-6">
+              <Button type="button" variant="neutral" onClick={() => setBranchVendorId('')}>
+                Close
+              </Button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 };

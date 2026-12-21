@@ -167,11 +167,19 @@ export const vendorService = {
   remove: async (id) => unwrap(await api.delete(`/vendors/${id}`)),
   overview: async () => unwrap(await api.get('/vendors/overview')),
   mySubscription: async () => unwrap(await api.get('/vendors/my-subscription')),
+  myBranches: async () => unwrap(await api.get('/vendors/my-branches')),
+  addMyBranch: async (payload) => unwrap(await api.post('/vendors/my-branches', payload)),
+  updateMyBranch: async (branchId, payload) => unwrap(await api.put(`/vendors/my-branches/${branchId}`, payload)),
+  deleteMyBranch: async (branchId) => (await api.delete(`/vendors/my-branches/${branchId}`)).data,
   updateSubscription: async (id, payload) => unwrap(await api.put(`/vendors/${id}/subscription`, payload)),
   updateSubscriptionStatus: async (id, action) => unwrap(await api.post(`/vendors/${id}/subscription/${action}`)),
   addSubscriptionPayment: async (id, payload) => unwrap(await api.post(`/vendors/${id}/subscription/payments`, payload)),
   updateSubscriptionPayment: async (id, paymentId, payload) =>
     unwrap(await api.put(`/vendors/${id}/subscription/payments/${paymentId}`, payload)),
   removeSubscriptionPayment: async (id, paymentId) =>
-    unwrap(await api.delete(`/vendors/${id}/subscription/payments/${paymentId}`))
+    unwrap(await api.delete(`/vendors/${id}/subscription/payments/${paymentId}`)),
+  listBranches: async (id) => unwrap(await api.get(`/vendors/${id}/branches`)),
+  addBranch: async (id, payload) => (await api.post(`/vendors/${id}/branches`, payload)).data,
+  updateBranch: async (id, branchId, payload) => (await api.put(`/vendors/${id}/branches/${branchId}`, payload)).data,
+  deleteBranch: async (id, branchId) => (await api.delete(`/vendors/${id}/branches/${branchId}`)).data
 };

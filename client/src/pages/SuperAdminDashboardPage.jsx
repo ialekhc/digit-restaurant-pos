@@ -134,7 +134,7 @@ const SuperAdminDashboardPage = () => {
     <div className="space-y-6">
       <PageHeader
         title="Platform Overview"
-        subtitle="Vendors, subscriptions, users, and revenue across CuppaJoe?."
+        subtitle="Vendors, subscriptions, users, and revenue across the platform."
         right={<Button variant="neutral" onClick={load}>Refresh</Button>}
       />
 

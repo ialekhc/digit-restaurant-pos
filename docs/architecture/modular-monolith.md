@@ -1,6 +1,6 @@
 # Modular Monolith Architecture
 
-CuppaJoe? by Digit Nepal runs as a **strict Modular Monolith** inside `server/src/`.
+Digit Restaurant POS runs as a **strict Modular Monolith** inside `server/src/`.
 
 ## Structure
 

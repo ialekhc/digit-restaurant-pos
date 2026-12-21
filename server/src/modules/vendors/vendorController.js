@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { Vendor } from './Vendor.js';
 import { User } from '../users/index.js';
 import { ROLES } from '../../shared/index.js';
@@ -605,4 +606,192 @@ export const vendorSubscriptionOverview = asyncHandler(async (_req, res) => {
       }
     }
   });
+});
+
+const normalizeBranchCode = (code, name, existingBranches = []) => {
+  const raw = String(code || name || 'BR')
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, 12) || 'BR';
+
+  let candidate = raw;
+  let suffix = 2;
+  const taken = new Set(existingBranches.map((b) => String(b.code || '').toUpperCase()));
+  while (taken.has(candidate)) {
+    candidate = `${raw}-${suffix}`;
+    suffix += 1;
+  }
+  return candidate;
+};
+
+export const getVendorBranches = asyncHandler(async (req, res) => {
+  const vendor = await Vendor.findById(req.params.id);
+  if (!vendor) throw new ApiError(404, 'Vendor not found');
+  res.json({ data: Array.isArray(vendor.branches) ? vendor.branches : [] });
+});
+
+const addBranchToVendor = async (vendor, payload = {}) => {
+  const name = String(payload.name || '').trim();
+  if (!name) throw new ApiError(400, 'Branch name is required');
+
+  const branches = Array.isArray(vendor.branches) ? [...vendor.branches] : [];
+  const duplicate = branches.some((b) => String(b.name || '').trim().toLowerCase() === name.toLowerCase());
+  if (duplicate) throw new ApiError(409, 'Branch name already exists for this vendor');
+
+  const isMainBranch = branches.length === 0 ? true : Boolean(payload.isMainBranch);
+  const nextBranches = isMainBranch
+    ? branches.map((b) => ({ ...b, isMainBranch: false }))
+    : branches;
+
+  const now = new Date().toISOString();
+  const branch = {
+    _id: crypto.randomUUID().replace(/-/g, '').slice(0, 24),
+    name,
+    code: normalizeBranchCode(payload.code, name, nextBranches),
+    phone: String(payload.phone || '').trim(),
+    address: String(payload.address || '').trim(),
+    isMainBranch,
+    isActive: payload.isActive !== false && payload.isActive !== 'false',
+    createdAt: now,
+    updatedAt: now
+  };
+
+  nextBranches.push(branch);
+  vendor.branches = nextBranches;
+  await vendor.save();
+  return branch;
+};
+
+const updateBranchOnVendor = async (vendor, branchId, payload = {}) => {
+  const branches = Array.isArray(vendor.branches) ? [...vendor.branches] : [];
+  const index = branches.findIndex((b) => String(b._id) === String(branchId));
+  if (index < 0) throw new ApiError(404, 'Branch not found');
+
+  const current = branches[index];
+  const nextName = payload.name !== undefined ? String(payload.name || '').trim() : current.name;
+  if (!nextName) throw new ApiError(400, 'Branch name is required');
+
+  const duplicate = branches.some(
+    (b, i) => i !== index && String(b.name || '').trim().toLowerCase() === nextName.toLowerCase()
+  );
+  if (duplicate) throw new ApiError(409, 'Branch name already exists for this vendor');
+
+  const isMainBranch =
+    payload.isMainBranch !== undefined ? Boolean(payload.isMainBranch) : Boolean(current.isMainBranch);
+
+  const otherBranches = branches.filter((_, i) => i !== index);
+  const nextCode =
+    payload.code !== undefined && String(payload.code).trim()
+      ? normalizeBranchCode(payload.code, nextName, otherBranches)
+      : current.code;
+
+  const updated = {
+    ...current,
+    name: nextName,
+    code: nextCode,
+    phone: payload.phone !== undefined ? String(payload.phone || '').trim() : current.phone,
+    address: payload.address !== undefined ? String(payload.address || '').trim() : current.address,
+    isMainBranch,
+    isActive:
+      payload.isActive !== undefined
+        ? payload.isActive !== false && payload.isActive !== 'false'
+        : current.isActive !== false,
+    updatedAt: new Date().toISOString()
+  };
+
+  vendor.branches = branches.map((b, i) => {
+    if (i === index) return updated;
+    return isMainBranch ? { ...b, isMainBranch: false } : b;
+  });
+
+  await vendor.save();
+  return updated;
+};
+
+const deleteBranchFromVendor = async (vendor, branchId) => {
+  const branches = Array.isArray(vendor.branches) ? [...vendor.branches] : [];
+  const target = branches.find((b) => String(b._id) === String(branchId));
+  if (!target) throw new ApiError(404, 'Branch not found');
+
+  const remaining = branches.filter((b) => String(b._id) !== String(branchId));
+  if (target.isMainBranch && remaining.length > 0) {
+    remaining[0] = { ...remaining[0], isMainBranch: true };
+  }
+
+  vendor.branches = remaining;
+  await vendor.save();
+};
+
+const assertUnrestrictedBranchManager = (user) => {
+  const assignedIds = Array.isArray(user?.branchIds) ? user.branchIds.map(String).filter(Boolean) : [];
+  if (assignedIds.length > 0 && user?.role !== ROLES.RESTAURANT_OWNER) {
+    throw new ApiError(403, 'Branch-restricted staff cannot manage vendor branches');
+  }
+};
+
+export const addVendorBranch = asyncHandler(async (req, res) => {
+  const vendor = await Vendor.findById(req.params.id);
+  if (!vendor) throw new ApiError(404, 'Vendor not found');
+
+  const branch = await addBranchToVendor(vendor, req.body);
+  const [populatedVendor] = await attachUsersToVendors([await findVendorByIdWithPopulate(vendor._id)]);
+  res.status(201).json({ data: branch, vendor: populatedVendor });
+});
+
+export const updateVendorBranch = asyncHandler(async (req, res) => {
+  const vendor = await Vendor.findById(req.params.id);
+  if (!vendor) throw new ApiError(404, 'Vendor not found');
+
+  const updated = await updateBranchOnVendor(vendor, req.params.branchId, req.body);
+  const [populatedVendor] = await attachUsersToVendors([await findVendorByIdWithPopulate(vendor._id)]);
+  res.json({ data: updated, vendor: populatedVendor });
+});
+
+export const deleteVendorBranch = asyncHandler(async (req, res) => {
+  const vendor = await Vendor.findById(req.params.id);
+  if (!vendor) throw new ApiError(404, 'Vendor not found');
+
+  await deleteBranchFromVendor(vendor, req.params.branchId);
+  const [populatedVendor] = await attachUsersToVendors([await findVendorByIdWithPopulate(vendor._id)]);
+  res.json({ message: 'Branch deleted', vendor: populatedVendor });
+});
+
+export const getMyVendorBranches = asyncHandler(async (req, res) => {
+  const vendor = await findVendorForAuthenticatedTenant(req.user);
+  if (!vendor) {
+    return res.json({ data: [] });
+  }
+  const allBranches = Array.isArray(vendor.branches) ? vendor.branches : [];
+  const assignedIds = Array.isArray(req.user?.branchIds) ? req.user.branchIds.map(String).filter(Boolean) : [];
+  const isRestricted = assignedIds.length > 0 && req.user?.role !== ROLES.RESTAURANT_OWNER;
+  const visibleBranches = isRestricted
+    ? allBranches.filter((branch) => assignedIds.includes(String(branch._id)))
+    : allBranches;
+  res.json({ data: visibleBranches });
+});
+
+export const addMyVendorBranch = asyncHandler(async (req, res) => {
+  assertUnrestrictedBranchManager(req.user);
+  const vendor = await findVendorForAuthenticatedTenant(req.user);
+  if (!vendor) throw new ApiError(404, 'Vendor account not found');
+  const branch = await addBranchToVendor(vendor, req.body);
+  res.status(201).json({ data: branch, branches: vendor.branches });
+});
+
+export const updateMyVendorBranch = asyncHandler(async (req, res) => {
+  assertUnrestrictedBranchManager(req.user);
+  const vendor = await findVendorForAuthenticatedTenant(req.user);
+  if (!vendor) throw new ApiError(404, 'Vendor account not found');
+  const updated = await updateBranchOnVendor(vendor, req.params.branchId, req.body);
+  res.json({ data: updated, branches: vendor.branches });
+});
+
+export const deleteMyVendorBranch = asyncHandler(async (req, res) => {
+  assertUnrestrictedBranchManager(req.user);
+  const vendor = await findVendorForAuthenticatedTenant(req.user);
+  if (!vendor) throw new ApiError(404, 'Vendor account not found');
+  await deleteBranchFromVendor(vendor, req.params.branchId);
+  res.json({ message: 'Branch deleted', branches: vendor.branches });
 });

@@ -109,7 +109,7 @@ const ChevronIcon = ({ open }) => (
   </svg>
 );
 
-const APP_NAME = 'CuppaJoe?';
+const APP_NAME = 'Digit POS';
 
 const getUserVendorName = (user = {}) =>
   user.vendorName ||
@@ -123,11 +123,11 @@ const getUserVendorName = (user = {}) =>
 const Sidebar = ({ user, userRole, open, onClose }) => {
   const location = useLocation();
   const [enabledFeatures, setEnabledFeatures] = useState(null);
-  const [receiptBusinessName, setReceiptBusinessName] = useState(() => getReceiptSettings().businessName || 'CuppaJoe?');
+  const [receiptBusinessName, setReceiptBusinessName] = useState(() => getReceiptSettings().businessName || 'Digit POS');
   const [openGroups, setOpenGroups] = useState({});
   const { hasAnyPermission } = usePermissions();
   const isSuperAdmin = userRole === 'SUPER_ADMIN';
-  const sidebarTitle = isSuperAdmin ? APP_NAME : getUserVendorName(user) || receiptBusinessName || 'CuppaJoe?';
+  const sidebarTitle = isSuperAdmin ? APP_NAME : getUserVendorName(user) || receiptBusinessName || 'Digit POS';
 
   const getItemLabel = (item) => {
     if (item.path === '/users' && userRole === 'RESTAURANT_OWNER') return 'My Staff';
@@ -154,7 +154,7 @@ const Sidebar = ({ user, userRole, open, onClose }) => {
 
   useEffect(() => {
     const syncReceiptBusinessName = () => {
-      setReceiptBusinessName(getReceiptSettings().businessName || 'CuppaJoe?');
+      setReceiptBusinessName(getReceiptSettings().businessName || 'Digit POS');
     };
 
     const handleStorage = (event) => {
@@ -217,15 +217,18 @@ const Sidebar = ({ user, userRole, open, onClose }) => {
           open ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
-        <div className="shrink-0 border-b border-slate-800 bg-slate-900 px-4 py-3.5">
+        <div className="flex h-16 shrink-0 items-center gap-3 border-b border-slate-200 px-4">
           <img
-            src="/cuppajoe/logo-dark.png"
-            alt="CuppaJoe?"
-            className="h-11 w-auto max-w-[190px] object-contain object-left"
+            src="/digit-nepal/mark-light.png"
+            alt="Digit Nepal"
+            className="h-8 w-8 shrink-0 rounded-lg object-cover ring-1 ring-slate-200"
           />
-          <p className="mt-1 truncate text-[11px] font-medium text-slate-400">
-            {isSuperAdmin ? 'by Digit Nepal · Admin' : sidebarTitle !== APP_NAME ? `${sidebarTitle} · by Digit Nepal` : 'by Digit Nepal'}
-          </p>
+          <div className="min-w-0">
+            <h1 className="truncate text-sm font-semibold text-slate-900">{sidebarTitle}</h1>
+            <p className="truncate text-[11px] font-medium text-slate-400">
+              {isSuperAdmin ? 'by Digit Nepal · Admin' : 'by Digit Nepal'}
+            </p>
+          </div>
         </div>
 
         <nav className="flex-1 space-y-4 overflow-y-auto px-3 py-4">
@@ -300,7 +303,7 @@ const Sidebar = ({ user, userRole, open, onClose }) => {
 
         <div className="shrink-0 border-t border-slate-200 px-4 py-3">
           <div className="flex items-center justify-between text-xs text-slate-400">
-            <span className="font-medium text-slate-600">CuppaJoe?</span>
+            <span className="font-medium text-slate-600">Digit POS</span>
             <span>by Digit Nepal</span>
           </div>
         </div>

@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { DATA_REFRESH_EVENT } from '../api/axios';
+import { BRANCH_CHANGED_EVENT, DATA_REFRESH_EVENT } from '../api/axios';
 
 export const DEFAULT_REFRESH_INTERVAL_MS = 8000;
 
@@ -43,12 +43,14 @@ export const useAutoRefresh = (refresh, options = {}) => {
 
     window.addEventListener('focus', runRefresh);
     document.addEventListener('visibilitychange', onVisibilityChange);
+    window.addEventListener(BRANCH_CHANGED_EVENT, onMutation);
     if (refreshOnMutation) window.addEventListener(DATA_REFRESH_EVENT, onMutation);
 
     return () => {
       window.clearInterval(timer);
       window.removeEventListener('focus', runRefresh);
       document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener(BRANCH_CHANGED_EVENT, onMutation);
       if (refreshOnMutation) window.removeEventListener(DATA_REFRESH_EVENT, onMutation);
     };
   }, [enabled, intervalMs, refreshOnMutation]);

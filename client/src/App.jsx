@@ -40,7 +40,7 @@ const NotFoundPage = lazy(() => import('./pages/NotFoundPage'));
 
 const RouteLoader = () => (
   <div className="flex min-h-screen items-center justify-center bg-slate-50 text-sm font-semibold text-slate-600">
-    Loading CuppaJoe?…
+    Loading Digit POS…
   </div>
 );
 

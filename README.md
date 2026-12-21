@@ -1,4 +1,4 @@
-# CuppaJoe? by Digit Nepal
+# Digit Restaurant POS by Digit Nepal
 
 A clean, mobile- and iPad-ready Restaurant Management & POS system built with PostgreSQL, Express (Modular Monolith), React (Vite + Tailwind CSS), and Node.js.
 

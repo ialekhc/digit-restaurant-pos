@@ -24,6 +24,7 @@ export const Vendor = createPostgresModel('Vendor', {
     paymentHistory: [],
     totalPaid: 0,
     notes: '',
+    branches: [],
     loginUser: null,
     loginEmail: '',
     loginEnabled: false

@@ -40,17 +40,16 @@ const HomePage = () => {
     <div className="min-h-screen bg-slate-50 text-slate-900">
       <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
-          <Link to="/" className="flex items-center gap-3">
-            <span className="inline-flex items-center rounded-xl bg-slate-900 px-3.5 py-2 shadow-xs">
-              <img
-                src="/cuppajoe/logo-dark.png"
-                alt="CuppaJoe?"
-                className="h-9 w-auto object-contain"
-              />
-            </span>
-            <span className="hidden text-xs font-medium text-slate-500 sm:inline">
-              by Digit Nepal
-            </span>
+          <Link to="/" className="flex items-center gap-2.5">
+            <img
+              src="/digit-nepal/mark-light.png"
+              alt="Digit Nepal"
+              className="h-8 w-8 rounded-lg object-cover ring-1 ring-slate-200"
+            />
+            <div className="leading-tight">
+              <span className="block text-sm font-semibold text-slate-900">Digit Restaurant POS</span>
+              <span className="block text-[11px] text-slate-500">by Digit Nepal</span>
+            </div>
           </Link>
 
           <nav className="hidden items-center gap-6 text-sm font-medium text-slate-600 md:flex">
@@ -70,7 +69,7 @@ const HomePage = () => {
       <main className="mx-auto max-w-6xl space-y-16 px-4 py-14 sm:px-6 sm:py-20">
         <section className="max-w-3xl">
           <p className="text-xs font-semibold uppercase tracking-wider text-brand-600">
-            CuppaJoe? by Digit Nepal
+            Restaurant Management System
           </p>
           <h1 className="mt-3 text-3xl font-semibold tracking-tight text-slate-900 sm:text-5xl">
             Simple, fast POS for every part of your restaurant.
@@ -140,7 +139,7 @@ const HomePage = () => {
 
       <footer className="border-t border-slate-200 bg-white py-6">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 text-xs text-slate-500 sm:px-6">
-          <span className="font-medium text-slate-700">CuppaJoe?</span>
+          <span className="font-medium text-slate-700">Digit Restaurant POS</span>
           <span>by Digit Nepal</span>
         </div>
       </footer>

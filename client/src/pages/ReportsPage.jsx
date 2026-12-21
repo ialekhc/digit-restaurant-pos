@@ -175,7 +175,7 @@ const ReportsPage = () => {
               <XAxis dataKey="label" />
               <YAxis />
               <Tooltip formatter={(value) => currency(value)} />
-              <Bar dataKey="totalSales" fill="#4e9612" radius={[4, 4, 0, 0]} />
+              <Bar dataKey="totalSales" fill="#2563eb" radius={[4, 4, 0, 0]} />
             </BarChart>
           </ResponsiveContainer>
         </div>

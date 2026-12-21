@@ -127,7 +127,7 @@ const DashboardPage = () => {
                     fontSize: '13px'
                   }}
                 />
-                <Line type="monotone" dataKey="total" stroke="#4e9612" strokeWidth={2.5} dot={{ r: 3, fill: '#4e9612' }} activeDot={{ r: 5 }} />
+                <Line type="monotone" dataKey="total" stroke="#2563eb" strokeWidth={2.5} dot={{ r: 3, fill: '#2563eb' }} activeDot={{ r: 5 }} />
               </LineChart>
             </ResponsiveContainer>
           </div>

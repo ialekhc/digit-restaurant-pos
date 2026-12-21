@@ -26,7 +26,15 @@ export const authenticate = asyncHandler(async (req, res, next) => {
     throw new ApiError(401, 'Unauthorized: user not found or inactive');
   }
 
+  const requestedBranchId = String(req.headers['x-branch-id'] || '').trim();
+  Object.defineProperty(user, '_requestedBranchId', {
+    value: requestedBranchId || null,
+    enumerable: false,
+    configurable: true
+  });
+
   req.user = user;
+  req.branchId = requestedBranchId || null;
   next();
 });
 

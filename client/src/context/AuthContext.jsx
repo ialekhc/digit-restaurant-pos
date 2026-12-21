@@ -1,4 +1,5 @@
 import { createContext, useCallback, useEffect, useMemo, useState } from 'react';
+import { ACTIVE_BRANCH_KEY } from '../api/axios';
 import { authService } from '../api/services';
 
 export const AuthContext = createContext(null);
@@ -26,6 +27,7 @@ export const AuthProvider = ({ children }) => {
     setUser(null);
     localStorage.removeItem(TOKEN_KEY);
     localStorage.removeItem(USER_KEY);
+    localStorage.removeItem(ACTIVE_BRANCH_KEY);
   }, []);
 
   const login = useCallback(

@@ -23,7 +23,7 @@ export const downloadRowsAsXlsx = async ({ rows, sheetName, filename, widths = [
 
   const ExcelJS = await loadExcelJs();
   const workbook = new ExcelJS.Workbook();
-  workbook.creator = 'CuppaJoe? by Digit Nepal';
+  workbook.creator = 'Digit Restaurant POS';
   workbook.created = new Date();
 
   const worksheet = workbook.addWorksheet(String(sheetName || 'Sheet 1').slice(0, 31));

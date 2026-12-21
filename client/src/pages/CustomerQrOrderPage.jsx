@@ -115,10 +115,13 @@ const CustomerQrOrderPage = () => {
 
   return (
     <div className="min-h-screen bg-slate-50">
-      <header className="bg-slate-900 px-4 py-4">
+      <header className="border-b border-slate-200 bg-white px-4 py-3.5">
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-4">
-          <img src="/cuppajoe/logo-dark.png" alt="CuppaJoe?" className="h-9 w-auto object-contain" />
-          <span className="rounded-full bg-white/10 px-3 py-1 text-xs font-medium text-white">
+          <div className="flex items-center gap-2.5">
+            <img src="/digit-nepal/mark-light.png" alt="Digit Nepal" className="h-8 w-8 rounded-lg object-cover ring-1 ring-slate-200" />
+            <span className="text-sm font-semibold text-slate-900">Digit POS</span>
+          </div>
+          <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-700">
             {table ? `Table ${table.tableNumber}` : 'Table Menu'}
           </span>
         </div>

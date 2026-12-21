@@ -261,6 +261,12 @@ export const updateUser = asyncHandler(async (req, res) => {
   if (!scope.platform) delete rest.ownerUser;
 
   Object.assign(user, rest);
+  if (Array.isArray(branchIds)) {
+    if (branchIds.length && !hasPermission(req.user, PERMISSIONS.USER_ASSIGN_BRANCH)) {
+      throw new ApiError(403, 'Forbidden: you cannot assign branch access');
+    }
+    user.branchIds = branchIds.map(String).filter(Boolean);
+  }
   if (password) user.password = password;
 
   await user.save();
