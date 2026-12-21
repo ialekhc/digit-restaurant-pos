@@ -3,7 +3,6 @@ import { NavLink, useLocation } from 'react-router-dom';
 import { planService } from '../api/services';
 import { FEATURE_KEYS, PERMISSIONS } from '../utils/constants';
 import { usePermissions } from '../hooks/usePermissions';
-import { getReceiptSettings, RECEIPT_SETTINGS_EVENT, RECEIPT_SETTINGS_KEY } from '../utils/receiptSettings';
 
 const navItems = [
   // Super Admin
@@ -102,24 +101,15 @@ const ChevronIcon = ({ open }) => (
 );
 
 const APP_NAME = 'Digit POS';
+const RESTAURANT_NAME = 'Darjeeling MoMo RMS';
 
-const getUserVendorName = (user = {}) =>
-  user.vendorName ||
-  user.restaurantName ||
-  user.businessName ||
-  user.tenantName ||
-  user.accessScope?.vendorName ||
-  user.accessScope?.restaurantName ||
-  '';
-
-const Sidebar = ({ user, userRole, open, onClose }) => {
+const Sidebar = ({ userRole, open, onClose }) => {
   const location = useLocation();
   const [enabledFeatures, setEnabledFeatures] = useState(null);
-  const [receiptBusinessName, setReceiptBusinessName] = useState(() => getReceiptSettings().businessName || 'Digit POS');
   const [openGroups, setOpenGroups] = useState({});
   const { hasAnyPermission } = usePermissions();
   const isSuperAdmin = userRole === 'SUPER_ADMIN';
-  const sidebarTitle = isSuperAdmin ? APP_NAME : getUserVendorName(user) || receiptBusinessName || 'Digit POS';
+  const sidebarTitle = isSuperAdmin ? APP_NAME : RESTAURANT_NAME;
 
   const getItemLabel = (item) => {
     if (item.path === '/users' && userRole === 'RESTAURANT_OWNER') return 'My Staff';
@@ -141,24 +131,6 @@ const Sidebar = ({ user, userRole, open, onClose }) => {
 
     return () => {
       mounted = false;
-    };
-  }, []);
-
-  useEffect(() => {
-    const syncReceiptBusinessName = () => {
-      setReceiptBusinessName(getReceiptSettings().businessName || 'Digit POS');
-    };
-
-    const handleStorage = (event) => {
-      if (event.key === RECEIPT_SETTINGS_KEY) syncReceiptBusinessName();
-    };
-
-    window.addEventListener(RECEIPT_SETTINGS_EVENT, syncReceiptBusinessName);
-    window.addEventListener('storage', handleStorage);
-
-    return () => {
-      window.removeEventListener(RECEIPT_SETTINGS_EVENT, syncReceiptBusinessName);
-      window.removeEventListener('storage', handleStorage);
     };
   }, []);
 
@@ -211,9 +183,11 @@ const Sidebar = ({ user, userRole, open, onClose }) => {
       >
         <div className="flex h-16 shrink-0 items-center gap-3 border-b border-slate-200 px-4">
           <img
-            src="/digit-nepal/mark-light.png"
-            alt="Digit Nepal"
-            className="h-8 w-8 shrink-0 rounded-lg object-cover ring-1 ring-slate-200"
+            src={`${import.meta.env.BASE_URL}${isSuperAdmin ? 'digit-nepal/mark-light.png' : 'brandlogo.webp'}`}
+            alt=""
+            className={isSuperAdmin
+              ? 'h-8 w-8 shrink-0 rounded-lg object-cover ring-1 ring-slate-200'
+              : 'h-9 w-11 shrink-0 object-contain'}
           />
           <div className="min-w-0">
             <h1 className="truncate text-sm font-semibold text-slate-900">{sidebarTitle}</h1>
