@@ -20,9 +20,7 @@ const initialState = {
 const activeFlowStatuses = ['PENDING', 'PREPARING', 'READY', 'SERVED'];
 const orderMenuTabs = [
   { label: 'Food', value: 'FOOD' },
-  { label: 'Drinks', value: 'DRINK' },
-  { label: 'Smoke', value: 'SMOKE' },
-  { label: 'Combos', value: 'COMBO_PLATTER' }
+  { label: 'Drinks', value: 'DRINK' }
 ];
 
 const getMenuType = (item) => item.menuType || (item.kitchenSection === 'BAR' ? 'DRINK' : 'FOOD');
@@ -31,9 +29,7 @@ const getCategoryName = (item) => item.category?.name || 'Uncategorized';
 
 const menuTypeLabels = {
   FOOD: 'Food',
-  DRINK: 'Drink',
-  SMOKE: 'Smoke',
-  COMBO_PLATTER: 'Combo Platter'
+  DRINK: 'Drink'
 };
 
 const orderItemSortOptions = [

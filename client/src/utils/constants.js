@@ -271,7 +271,7 @@ export const ORDER_STATUSES = ['PENDING', 'PREPARING', 'READY', 'SERVED', 'COMPL
 export const ORDER_TYPES = ['DINE_IN', 'TAKEAWAY'];
 export const TABLE_STATUSES = ['AVAILABLE', 'OCCUPIED', 'RESERVED', 'Unavailable'];
 export const PAYMENT_METHODS = ['CASH', 'CARD', 'QR', 'ONLINE', 'SPLIT'];
-export const MENU_TYPES = ['FOOD', 'DRINK', 'SMOKE', 'COMBO_PLATTER'];
+export const MENU_TYPES = ['FOOD', 'DRINK'];
 
 export const PAGE_TITLES = {
   '/super-admin': 'Super Admin',
@@ -286,8 +286,6 @@ export const PAGE_TITLES = {
   '/menu/categories': 'Menu Categories',
   '/menu/items': 'Menu Items',
   '/drink/items': 'Drink Items',
-  '/smoke/items': 'Smoke Items',
-  '/combo-platter/items': 'Combo Platter Items',
   '/tables': 'Tables',
   '/orders': 'Orders',
   '/orders/create': 'Create Order',

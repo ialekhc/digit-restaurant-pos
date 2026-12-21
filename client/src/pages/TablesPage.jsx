@@ -851,7 +851,7 @@ const TablesPage = () => {
           <div className="mb-5 rounded-xl border border-brand-200 bg-brand-50/60 p-4">
             <h4 className="text-sm font-semibold text-brand-900">Transfer Table</h4>
             <p className="mt-1 text-xs text-brand-800">
-              Choose particular food, drink, or smoke items—or select all items—to move between tables.
+              Choose individual items or select the whole order to move between tables.
             </p>
             <div className="mt-3 grid gap-3 md:grid-cols-3">
               <Select

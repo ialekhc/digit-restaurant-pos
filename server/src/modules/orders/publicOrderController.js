@@ -1,4 +1,4 @@
-import { MenuItem } from '../menu/index.js';
+import { MenuItem, activeMenuTypeFilter } from '../menu/MenuItem.js';
 import { Order } from './Order.js';
 import { Table } from '../tables/index.js';
 import { User } from '../users/index.js';
@@ -12,28 +12,11 @@ import { ensureFeatureEnabled } from '../vendors/index.js';
 import { createStationPrintJobs, stationFromMenu, stationToKitchenSection } from '../printing/index.js';
 
 const QR_ORDER_ROLES = [ROLES.WAITER, ROLES.MANAGER, ROLES.ADMIN, ROLES.RESTAURANT_OWNER];
-const includesAny = (value, patterns) => {
-  const normalized = String(value ?? '').trim().toLowerCase();
-  return patterns.some((pattern) => normalized.includes(pattern));
-};
-
-const isInstantServeSmokeItem = (menu) => {
-  const menuType = String(menu.menuType || '').toUpperCase();
-  if (menuType !== 'SMOKE') return false;
-
-  const categoryName = menu.category?.name || '';
-  const itemName = menu.name || '';
-  return includesAny(categoryName, ['cigarette', 'cigar']) || includesAny(itemName, ['cigarette', 'cigar']);
-};
-
 const resolveProductionSection = (menu) => {
   const menuType = String(menu.menuType || '').toUpperCase();
 
   if (menuType === 'DRINK') return 'BAR';
 
-  if (menuType === 'SMOKE') {
-    return 'SMOKE';
-  }
 
   return menu.kitchenSection || 'FOOD';
 };
@@ -60,7 +43,7 @@ export const getQrMenuByTable = asyncHandler(async (req, res) => {
     throw new ApiError(400, `Table ${table.tableNumber} is currently ${table.status}`);
   }
 
-  const menuItems = await MenuItem.find({ isAvailable: true }).populate('category').sort({ name: 1 });
+  const menuItems = await MenuItem.find({ ...activeMenuTypeFilter, isAvailable: true }).populate('category').sort({ name: 1 });
 
   res.json({
     data: {
@@ -77,7 +60,7 @@ export const getQrMetaByTable = asyncHandler(async (req, res) => {
   const table = await Table.findById(req.params.tableId);
   if (!table) throw new ApiError(404, 'Table not found');
 
-  const latestMenuItem = await MenuItem.findOne().sort({ updatedAt: -1 }).select('updatedAt');
+  const latestMenuItem = await MenuItem.findOne(activeMenuTypeFilter).sort({ updatedAt: -1 }).select('updatedAt');
   const menuVersion = latestMenuItem?.updatedAt ? String(new Date(latestMenuItem.updatedAt).getTime()) : '0';
 
   res.json({
@@ -107,7 +90,7 @@ export const createQrOrder = asyncHandler(async (req, res) => {
   }
 
   const menuIds = items.map((item) => item.menuItem);
-  const menuItems = await MenuItem.find({ _id: { $in: menuIds } }).populate('category', 'name');
+  const menuItems = await MenuItem.find({ ...activeMenuTypeFilter, _id: { $in: menuIds } }).populate('category', 'name');
   const menuMap = new Map(menuItems.map((item) => [String(item._id), item]));
 
   const normalizedItems = items.map((item) => {
@@ -120,7 +103,6 @@ export const createQrOrder = asyncHandler(async (req, res) => {
 
     const preparationStation = stationFromMenu(menu);
     const kitchenSection = stationToKitchenSection(preparationStation) || resolveProductionSection(menu);
-    const instantServe = isInstantServeSmokeItem(menu);
     return {
       menuItem: menu._id,
       menuType: String(menu.menuType || 'FOOD').toUpperCase(),
@@ -133,16 +115,13 @@ export const createQrOrder = asyncHandler(async (req, res) => {
       specialInstructions: String(item.specialInstructions || item.notes || ''),
       kitchenSection,
       preparationStation,
-      readyQuantity: instantServe ? quantity : 0,
+      readyQuantity: 0,
       servedQuantity: 0
     };
   });
 
   const subtotal = normalizedItems.reduce((sum, item) => sum + item.price * item.quantity, 0);
   const creator = await findQrOrderCreator();
-  const initialStatus = normalizedItems.every((item) => Number(item.readyQuantity || 0) >= Number(item.quantity || 0))
-    ? 'READY'
-    : 'PENDING';
 
   const created = await Order.create({
     vendorId: table.vendorId,
@@ -155,7 +134,7 @@ export const createQrOrder = asyncHandler(async (req, res) => {
     subtotal,
     discount: 0,
     total: subtotal,
-    status: initialStatus,
+    status: 'PENDING',
     createdBy: creator._id
   });
 
