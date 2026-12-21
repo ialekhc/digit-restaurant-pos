@@ -146,7 +146,7 @@ const plans = [
     limits: { staffAccounts: 8, branches: 1 },
     features: [
       'Everything in Starter',
-      'Kitchen Display System',
+      'Order Preparation & Station Printing',
       'Inventory Management',
       'Customer Management',
       'QR Menu System',

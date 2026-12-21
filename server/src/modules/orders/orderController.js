@@ -326,7 +326,7 @@ export const updateOrderStatus = asyncHandler(async (req, res) => {
   if (canKitchenUpdate) {
     await ensureFeatureEnabled(
       FEATURE_KEYS.KITCHEN_DISPLAY_SYSTEM,
-      'Kitchen display is not available in the active plan'
+      'Order preparation is not available in the active plan'
     );
   }
 

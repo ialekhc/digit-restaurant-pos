@@ -60,6 +60,7 @@ const OrdersPage = () => {
   const [tables, setTables] = useState([]);
   const [expandedItemsByOrder, setExpandedItemsByOrder] = useState({});
   const [actionError, setActionError] = useState('');
+  const [orderActionBusy, setOrderActionBusy] = useState(false);
   const [cancellationOrder, setCancellationOrder] = useState(null);
   const [cancellationBusy, setCancellationBusy] = useState(false);
   const [cancellationError, setCancellationError] = useState('');
@@ -107,6 +108,7 @@ const OrdersPage = () => {
   }, [tables, filters.table]);
 
   const hasPermission = (permission) => Array.isArray(user?.permissions) && user.permissions.includes(permission);
+  const canPrepareOrders = hasPermission(PERMISSIONS.KITCHEN_UPDATE_STATUS);
   const isOwnerDeleteRole = ['SUPER_ADMIN', 'RESTAURANT_OWNER'].includes(user?.role);
 
   const attendedByLabel = (order) => {
@@ -131,12 +133,15 @@ const OrdersPage = () => {
   };
 
   const runOrderAction = async (action) => {
+    setOrderActionBusy(true);
     setActionError('');
     try {
       await action();
-      await load();
+      await load(filtersRef.current);
     } catch (error) {
       setActionError(error?.response?.data?.message || 'Action failed. Please check your permission and try again.');
+    } finally {
+      setOrderActionBusy(false);
     }
   };
 
@@ -203,9 +208,25 @@ const OrdersPage = () => {
                 </span>
                 <span className="font-semibold">{item.name}</span>
               </span>
-              <span className="shrink-0 whitespace-nowrap text-xs font-semibold text-slate-500">
-                R {ready}/{item.quantity} · {order.orderType === 'TAKEAWAY' ? 'P' : 'S'} {served}/{item.quantity}
-              </span>
+              <div className="flex shrink-0 flex-col items-end gap-1">
+                <span className="whitespace-nowrap text-xs font-semibold text-slate-500">
+                  R {ready}/{item.quantity} · {order.orderType === 'TAKEAWAY' ? 'P' : 'S'} {served}/{item.quantity}
+                </span>
+                {canPrepareOrders && ['PREPARING', 'READY'].includes(order.status) && ready < item.quantity ? (
+                  <Button
+                    size="sm"
+                    variant="neutral"
+                    disabled={orderActionBusy}
+                    aria-label={`Mark ${item.name} ready`}
+                    onClick={() => runOrderAction(() => orderService.updateStatus(order._id, 'READY', {
+                      itemIndex: i,
+                      quantity: item.quantity - ready
+                    }))}
+                  >
+                    Mark ready
+                  </Button>
+                ) : null}
+              </div>
             </li>
           );
         })}
@@ -263,6 +284,16 @@ const OrdersPage = () => {
         }
         aria-label={`Actions for ${order.orderNumber}`}
       >
+        {canPrepareOrders && order.status === 'PENDING' ? (
+          <Button
+            size="sm"
+            className={buttonClass}
+            disabled={orderActionBusy}
+            onClick={() => runOrderAction(() => orderService.updateStatus(order._id, 'PREPARING'))}
+          >
+            Start prep
+          </Button>
+        ) : null}
         <Button
           variant="neutral"
           size="sm"
@@ -285,6 +316,7 @@ const OrdersPage = () => {
             variant="success"
             size="sm"
             className={buttonClass}
+            disabled={orderActionBusy}
             onClick={() => runOrderAction(async () => {
               const itemIndex = order.items.findIndex(
                 (item) => Number(item.servedQuantity || 0) < Number(item.readyQuantity || 0)
