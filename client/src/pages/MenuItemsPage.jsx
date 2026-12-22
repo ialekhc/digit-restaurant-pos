@@ -25,7 +25,6 @@ const initial = {
 
 const defaultStationForMenuType = (menuType) => {
   if (menuType === 'DRINK') return 'BAR';
-  if (menuType === 'SMOKE') return 'SMOKE';
   return 'KITCHEN';
 };
 
@@ -49,34 +48,12 @@ const menuTypeConfig = {
     importSubtitle: 'Bulk upload drink items using your sample format: Category, Item, Price (Rs.)',
     badgeText: 'Drink Menu',
     itemLabel: 'Drink'
-  },
-  SMOKE: {
-    pageTitle: 'Smoke Items',
-    createTitle: 'Create Smoke Item',
-    editTitle: 'Edit Smoke Item',
-    listSubtitle: 'Manage smoke items',
-    importTitle: 'Smoke Menu Import (Excel)',
-    importSubtitle: 'Bulk upload smoke items using your sample format: Category, Item, Price (Rs.)',
-    badgeText: 'Smoke Menu',
-    itemLabel: 'Smoke'
-  },
-  COMBO_PLATTER: {
-    pageTitle: 'Combo Platter Items',
-    createTitle: 'Create Combo Platter Item',
-    editTitle: 'Edit Combo Platter Item',
-    listSubtitle: 'Manage combo platter items',
-    importTitle: 'Combo Platter Menu Import (Excel)',
-    importSubtitle: 'Bulk upload combo platter items using your sample format: Category, Item, Price (Rs.)',
-    badgeText: 'Combo Platter Menu',
-    itemLabel: 'Combo Platter'
   }
 };
 
 const importSheetNames = {
   FOOD: ['food menu', 'food'],
-  DRINK: ['drink menu', 'drinks menu', 'drink', 'drinks'],
-  SMOKE: ['smoke menu', 'smoke'],
-  COMBO_PLATTER: ['combo platter menu', 'combo platter', 'combo menu', 'combo', 'combos']
+  DRINK: ['drink menu', 'drinks menu', 'drink', 'drinks']
 };
 
 const menuSortOptions = [
@@ -260,11 +237,7 @@ const MenuItemsPage = ({ menuType = 'FOOD' }) => {
       { Category: 'MOMO', Item: 'Buff Momo', 'Price (Rs.)': 200, 'Preparation Station': defaultStationForMenuType(menuType) },
       menuType === 'DRINK'
         ? { Category: 'MOCKTAILS', Item: 'Mint Lemonade', 'Price (Rs.)': 180, 'Preparation Station': 'BAR' }
-        : menuType === 'SMOKE'
-          ? { Category: 'CIGARETTES', Item: 'Classic Gold', 'Price (Rs.)': 40, 'Preparation Station': 'SMOKE' }
-          : menuType === 'COMBO_PLATTER'
-            ? { Category: 'SHARING PLATTERS', Item: 'Mixed Grill Platter', 'Price (Rs.)': 1200, 'Preparation Station': 'KITCHEN' }
-            : { Category: 'CHOWMEIN', Item: 'Chicken Chowmein', 'Price (Rs.)': 220, 'Preparation Station': 'KITCHEN' }
+        : { Category: 'CHOWMEIN', Item: 'Chicken Chowmein', 'Price (Rs.)': 220, 'Preparation Station': 'KITCHEN' }
     ];
     try {
       await downloadRowsAsXlsx({
@@ -441,18 +414,13 @@ const MenuItemsPage = ({ menuType = 'FOOD' }) => {
           <Input label="Preparation Time (mins)" type="number" value={form.preparationTime} onChange={(e) => setForm((p) => ({ ...p, preparationTime: e.target.value }))} />
           <Select
             label="Preparation Station"
-            options={menuType === 'COMBO_PLATTER'
-              ? [{ label: 'Kitchen + Bar printers', value: 'KITCHEN' }]
-              : [
-                  { label: 'Kitchen printer', value: 'KITCHEN' },
-                  { label: 'Bar printer', value: 'BAR' },
-                  { label: 'Smoke printer', value: 'SMOKE' },
-                  { label: 'No preparation print', value: 'NONE' }
-                ]}
+            options={[
+              { label: 'Kitchen printer', value: 'KITCHEN' },
+              { label: 'Bar printer', value: 'BAR' },
+              { label: 'No preparation print', value: 'NONE' }
+            ]}
             value={form.preparationStation}
             onChange={(e) => setForm((p) => ({ ...p, preparationStation: e.target.value }))}
-            disabled={menuType === 'COMBO_PLATTER'}
-            helperText={menuType === 'COMBO_PLATTER' ? 'Combo platter KOTs always print on both stations.' : ''}
           />
           <Select
             label="Availability"

@@ -256,7 +256,7 @@ export const ROLE_LOGIN_PRESETS = [
     label: 'Kitchen',
     email: 'kitchen@restaurant.local',
     password: 'Kitchen@12345',
-    description: 'Kitchen display and order prep updates'
+    description: 'Order preparation and status updates'
   },
   {
     role: ROLES.BARISTA,
@@ -271,7 +271,7 @@ export const ORDER_STATUSES = ['PENDING', 'PREPARING', 'READY', 'SERVED', 'COMPL
 export const ORDER_TYPES = ['DINE_IN', 'TAKEAWAY'];
 export const TABLE_STATUSES = ['AVAILABLE', 'OCCUPIED', 'RESERVED', 'Unavailable'];
 export const PAYMENT_METHODS = ['CASH', 'CARD', 'QR', 'ONLINE', 'SPLIT'];
-export const MENU_TYPES = ['FOOD', 'DRINK', 'SMOKE', 'COMBO_PLATTER'];
+export const MENU_TYPES = ['FOOD', 'DRINK'];
 
 export const PAGE_TITLES = {
   '/super-admin': 'Super Admin',
@@ -286,14 +286,9 @@ export const PAGE_TITLES = {
   '/menu/categories': 'Menu Categories',
   '/menu/items': 'Menu Items',
   '/drink/items': 'Drink Items',
-  '/smoke/items': 'Smoke Items',
-  '/combo-platter/items': 'Combo Platter Items',
   '/tables': 'Tables',
   '/orders': 'Orders',
   '/orders/create': 'Create Order',
-  '/kitchen': 'Kitchen Display',
-  '/bar': 'Bar Display',
-  '/smoke-display': 'Smoke Display',
   '/billing': 'Billing & Payments',
   '/register-dashboard': 'Register Dashboard',
   '/cash-register': 'Cash Register',
@@ -313,8 +308,8 @@ export const DEFAULT_ROUTE_BY_ROLE = {
   [ROLES.MANAGER]: '/orders',
   [ROLES.CASHIER]: '/billing',
   [ROLES.WAITER]: '/orders/create',
-  [ROLES.KITCHEN]: '/kitchen',
-  [ROLES.BARISTA]: '/bar',
+  [ROLES.KITCHEN]: '/orders',
+  [ROLES.BARISTA]: '/orders',
   [ROLES.CUSTOMER]: '/orders'
 };
 

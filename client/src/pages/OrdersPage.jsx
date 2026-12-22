@@ -1,7 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { orderService, tableService } from '../api/services';
-import Panel from '../components/ui/Panel';
 import PageHeader from '../components/PageHeader';
 import Input from '../components/ui/Input';
 import Select from '../components/ui/Select';
@@ -10,7 +9,7 @@ import StatusBadge from '../components/StatusBadge';
 import OrderCancellationDialog from '../components/OrderCancellationDialog';
 import { useAuth } from '../hooks/useAuth';
 import { useAutoRefresh } from '../hooks/useAutoRefresh';
-import { ORDER_STATUSES, ORDER_TYPES, PERMISSIONS } from '../utils/constants';
+import { ORDER_TYPES, PERMISSIONS } from '../utils/constants';
 import { currency, formatDateTime } from '../utils/format';
 import { printCreatedOrderJobs } from '../utils/directOrderPrinting';
 
@@ -50,6 +49,24 @@ const CancelIcon = () => (
   </ActionIcon>
 );
 
+const statusLabels = {
+  PENDING: 'New',
+  PREPARING: 'Preparing',
+  READY: 'Ready',
+  SERVED: 'Served / Packed',
+  PAID: 'Paid',
+  COMPLETED: 'Completed',
+  CANCELLED: 'Cancelled'
+};
+
+const orderStages = Object.keys(statusLabels);
+
+const getOrderStage = (order) => (
+  order.paymentStatus === 'PAID' && order.status !== 'CANCELLED' ? 'PAID' : order.status
+);
+
+const paymentLabels = { PAID: 'Paid', PARTIAL: 'Partially paid', UNPAID: 'Unpaid' };
+
 const OrdersPage = () => {
   const { user } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -60,6 +77,9 @@ const OrdersPage = () => {
   const [tables, setTables] = useState([]);
   const [expandedItemsByOrder, setExpandedItemsByOrder] = useState({});
   const [actionError, setActionError] = useState('');
+  const [loadError, setLoadError] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [orderActionBusy, setOrderActionBusy] = useState(false);
   const [cancellationOrder, setCancellationOrder] = useState(null);
   const [cancellationBusy, setCancellationBusy] = useState(false);
   const [cancellationError, setCancellationError] = useState('');
@@ -67,47 +87,70 @@ const OrdersPage = () => {
     status: '',
     orderType: '',
     search: '',
-    table: initialTableFilter
   });
-  const filtersRef = useRef(filters);
-
-  useEffect(() => {
-    filtersRef.current = filters;
-  }, [filters]);
-
-  const load = async (nextFilters = filters) => {
-    const data = await orderService.list(nextFilters);
+  const load = async () => {
+    const data = await orderService.list({ includePaymentStatus: true });
     setOrders(data);
+    setLoadError('');
   };
 
-  useEffect(() => {
-    const boot = async () => {
-      const [orderData, tableData] = await Promise.all([
-        orderService.list(filters),
-        tableService.list()
-      ]);
-      setOrders(orderData);
-      setTables(tableData);
-    };
+  const loadTables = async () => setTables(await tableService.list());
 
-    boot();
+  useEffect(() => {
+    load()
+      .catch(() => setLoadError('Could not load orders. Try again.'))
+      .finally(() => setLoading(false));
+    loadTables().catch(() => {});
   }, []);
 
-  useAutoRefresh(async () => {
-    const [orderData, tableData] = await Promise.all([
-      orderService.list(filtersRef.current),
-      tableService.list()
-    ]);
-    setOrders(orderData);
-    setTables(tableData);
-  });
+  useAutoRefresh(() => Promise.all([load(), loadTables()]));
 
-  const selectedTable = useMemo(() => {
-    return tables.find((table) => table._id === filters.table);
-  }, [tables, filters.table]);
+  const selectedTable = tables.find((table) => table._id === initialTableFilter);
+  const visibleOrders = useMemo(() => {
+    const search = filters.search.trim().toLowerCase();
+    return orders.filter((order) => {
+      const matchesStatus = filters.status === 'PAID'
+        ? order.paymentStatus === 'PAID'
+        : order.status === filters.status;
+      if (filters.status && !matchesStatus) return false;
+      if (filters.orderType && order.orderType !== filters.orderType) return false;
+      if (initialTableFilter && (order.table?._id || order.table) !== initialTableFilter) return false;
+      return !search || [order.orderNumber, ...order.items.map((item) => item.name)]
+        .some((value) => String(value || '').toLowerCase().includes(search));
+    });
+  }, [orders, filters, initialTableFilter]);
+
+  const orderGroups = useMemo(() => {
+    if (filters.status) return [{ orders: visibleOrders }];
+    const groups = new Map(orderStages.map((stage) => [stage, []]));
+    for (const order of visibleOrders) {
+      const stage = getOrderStage(order);
+      if (!groups.has(stage)) groups.set(stage, []);
+      groups.get(stage).push(order);
+    }
+    return [...groups].filter(([, orders]) => orders.length).map(([stage, orders]) => ({
+      stage, orders, label: statusLabels[stage] || stage
+    }));
+  }, [filters.status, visibleOrders]);
+
+  const changeTable = (tableId) => {
+    const params = new URLSearchParams();
+    if (tableId) {
+      params.set('table', tableId);
+      const table = tables.find((entry) => entry._id === tableId);
+      if (table) params.set('tableNumber', table.tableNumber);
+    }
+    setSearchParams(params, { replace: true });
+  };
+
+  const clearFilters = () => {
+    setFilters({ status: '', orderType: '', search: '' });
+    changeTable('');
+  };
 
   const hasPermission = (permission) => Array.isArray(user?.permissions) && user.permissions.includes(permission);
-  const isOwnerDeleteRole = ['SUPER_ADMIN', 'RESTAURANT_OWNER'].includes(user?.role);
+  const canPrepareOrders = hasPermission(PERMISSIONS.KITCHEN_UPDATE_STATUS);
+  const canCreateOrders = hasPermission(PERMISSIONS.ORDER_CREATE);
 
   const attendedByLabel = (order) => {
     const attendedBy = order?.createdBy;
@@ -127,16 +170,19 @@ const OrdersPage = () => {
       order.items.some((item) => Number(item.servedQuantity || 0) < Number(item.readyQuantity || 0));
     const canCancel = hasPermission(PERMISSIONS.ORDER_CANCEL);
 
-    return { canServe, canCancel, canDelete: isOwnerDeleteRole };
+    return { canServe, canCancel };
   };
 
   const runOrderAction = async (action) => {
+    setOrderActionBusy(true);
     setActionError('');
     try {
       await action();
       await load();
     } catch (error) {
       setActionError(error?.response?.data?.message || 'Action failed. Please check your permission and try again.');
+    } finally {
+      setOrderActionBusy(false);
     }
   };
 
@@ -173,7 +219,7 @@ const OrdersPage = () => {
           `Cancellation saved, but the cancellation KOT failed to print. ${printResult.errorMessage || 'Use Retry Print in Print Station.'}`
         );
       }
-      await load(filtersRef.current);
+      await load();
       setCancellationOrder(null);
     } catch (error) {
       setCancellationError(error?.response?.data?.message || 'Cancellation failed. Please try again.');
@@ -182,13 +228,13 @@ const OrdersPage = () => {
     }
   };
 
-  const renderItemProgress = (order, compact = false) => {
+  const renderItemProgress = (order) => {
     const isExpanded = Boolean(expandedItemsByOrder[order._id]);
     const visibleItems = isExpanded ? order.items : order.items.slice(0, 3);
     const hiddenCount = Math.max(0, order.items.length - 3);
 
     return (
-      <ul className={compact ? 'mt-3 space-y-2 text-sm' : 'min-w-[320px] space-y-2'}>
+      <ul className="space-y-1.5 text-sm">
         {visibleItems.map((item, i) => {
           const ready = Number(item.readyQuantity || 0);
           const served = Number(item.servedQuantity || 0);
@@ -203,9 +249,27 @@ const OrdersPage = () => {
                 </span>
                 <span className="font-semibold">{item.name}</span>
               </span>
-              <span className="shrink-0 whitespace-nowrap text-xs font-semibold text-slate-500">
-                R {ready}/{item.quantity} · {order.orderType === 'TAKEAWAY' ? 'P' : 'S'} {served}/{item.quantity}
-              </span>
+              <div className="flex shrink-0 flex-col items-end gap-1">
+                <span className="whitespace-nowrap text-xs font-semibold text-slate-500">
+                  {served >= item.quantity
+                    ? order.orderType === 'TAKEAWAY' ? 'Packed' : 'Served'
+                    : ready ? `${ready}/${item.quantity} ready` : 'Waiting'}
+                </span>
+                {canPrepareOrders && ['PREPARING', 'READY'].includes(order.status) && ready < item.quantity ? (
+                  <Button
+                    size="sm"
+                    variant="neutral"
+                    disabled={orderActionBusy}
+                    aria-label={`Mark ${item.name} ready`}
+                    onClick={() => runOrderAction(() => orderService.updateStatus(order._id, 'READY', {
+                      itemIndex: i,
+                      quantity: item.quantity - ready
+                    }))}
+                  >
+                    Mark ready
+                  </Button>
+                ) : null}
+              </div>
             </li>
           );
         })}
@@ -235,304 +299,198 @@ const OrdersPage = () => {
     );
   };
 
-  const orderStats = useMemo(() => {
-    const activeStatuses = new Set(['PENDING', 'CONFIRMED', 'PREPARING', 'READY', 'SERVED']);
-    return {
-      total: orders.length,
-      active: orders.filter((order) => activeStatuses.has(order.status)).length,
-      completed: orders.filter((order) => order.status === 'COMPLETED').length,
-      cancelled: orders.filter((order) => order.status === 'CANCELLED').length,
-      revenue: orders
-        .filter((order) => order.status !== 'CANCELLED')
-        .reduce((sum, order) => sum + Number(order.total || 0), 0)
-    };
-  }, [orders]);
-
-  const renderOrderActions = (order, compact = false) => {
+  const renderOrderActions = (order) => {
     const { canServe, canCancel } = getAllowedActions(order);
-    const buttonClass = compact
-      ? 'flex min-h-11 items-center justify-center gap-2 rounded-xl'
-      : 'flex min-h-9 w-full items-center justify-start gap-2 rounded-lg px-3';
+    const canAdd = canCreateOrders && hasPermission(PERMISSIONS.ORDER_UPDATE)
+      && !order.paymentStatus && !['COMPLETED', 'CANCELLED'].includes(order.status);
+    const tableId = order.table?._id || order.table || '';
 
     return (
-      <div
-        className={
-          compact
-            ? 'mt-4 grid grid-cols-2 gap-2'
-            : 'grid min-w-[136px] gap-1.5 rounded-xl border border-slate-200/80 bg-slate-50/80 p-1.5 shadow-sm'
-        }
-        aria-label={`Actions for ${order.orderNumber}`}
-      >
-        <Button
-          variant="neutral"
-          size="sm"
-          className={`${buttonClass} ${compact && !canServe ? 'col-span-2' : ''}`}
-          onClick={() => printStationTickets(order)}
-        >
-          <TicketIcon />
-          <span>Reprint KOT</span>
-        </Button>
-        {hasPermission(PERMISSIONS.ORDER_UPDATE) ? (
-          <Link
-            to={`/orders/create?order=${order._id}&table=${order.table?._id || order.table || ''}&tableNumber=${encodeURIComponent(order.table?.tableNumber || '')}`}
-            className={`${buttonClass} rounded-lg bg-sky-50 px-3 text-sm font-semibold text-sky-700 transition hover:bg-sky-100`}
-          >
-            <span>Add items</span>
-          </Link>
-        ) : null}
-        {canServe ? (
-          <Button
-            variant="success"
-            size="sm"
-            className={buttonClass}
-            onClick={() => runOrderAction(async () => {
-              const itemIndex = order.items.findIndex(
-                (item) => Number(item.servedQuantity || 0) < Number(item.readyQuantity || 0)
-              );
-              if (itemIndex < 0) return;
-              await orderService.updateStatus(order._id, 'SERVED', { itemIndex, quantity: 1 });
-            })}
-          >
-            <ServeIcon />
-            <span>{order.orderType === 'TAKEAWAY' ? 'Pack order' : 'Serve item'}</span>
-          </Button>
-        ) : null}
-        {canCancel ? (
-          <Button
-            variant="dangerOutline"
-            size="sm"
-            className={`${buttonClass} ${compact ? 'col-span-2' : ''}`}
-            onClick={() => openCancellation(order)}
-          >
-            <CancelIcon />
-            <span>Cancel order</span>
-          </Button>
-        ) : null}
+      <div className="mt-auto flex flex-wrap items-start justify-between gap-x-3 gap-y-1.5 border-t border-slate-100 pt-3" aria-label={`Actions for ${order.orderNumber}`}>
+        <div className="flex flex-wrap items-center gap-2 empty:hidden">
+          {canPrepareOrders && order.status === 'PENDING' ? (
+            <Button
+              size="sm"
+              className="min-h-9"
+              disabled={orderActionBusy}
+              onClick={() => runOrderAction(() => orderService.updateStatus(order._id, 'PREPARING'))}
+            >
+              Start preparation
+            </Button>
+          ) : null}
+          {canServe ? (
+            <Button
+              variant="success"
+              size="sm"
+              className="min-h-9"
+              disabled={orderActionBusy}
+              onClick={() => runOrderAction(() => {
+                const itemIndex = order.items.findIndex(
+                  (item) => Number(item.servedQuantity || 0) < Number(item.readyQuantity || 0)
+                );
+                return orderService.updateStatus(order._id, 'SERVED', { itemIndex, quantity: 1 });
+              })}
+            >
+              <ServeIcon />
+              {order.orderType === 'TAKEAWAY' ? 'Pack item' : 'Serve item'}
+            </Button>
+          ) : null}
+          {canAdd ? (
+            <Link
+              to={`/orders/create?order=${order._id}&table=${tableId}&tableNumber=${encodeURIComponent(order.table?.tableNumber || '')}`}
+              className="inline-flex min-h-9 items-center rounded-lg border border-slate-200 px-3 text-xs font-medium text-slate-700 hover:bg-slate-50"
+            >
+              + Add items
+            </Link>
+          ) : null}
+        </div>
+        <details className="min-w-0">
+          <summary className="w-fit min-h-9 cursor-pointer rounded py-2 text-xs font-medium text-slate-600 hover:text-slate-900">
+            More actions
+          </summary>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <Button variant="neutral" size="sm" onClick={() => printStationTickets(order)}>
+              <TicketIcon />
+              Reprint kitchen ticket
+            </Button>
+            {canCancel ? (
+              <Button variant="dangerOutline" size="sm" onClick={() => openCancellation(order)}>
+                <CancelIcon />
+                Cancel order
+              </Button>
+            ) : null}
+          </div>
+        </details>
       </div>
     );
   };
 
+  const hasFilters = Boolean(filters.status || filters.orderType || initialTableFilter || filters.search.trim());
+  const tableName = selectedTable?.tableNumber || initialTableLabel;
+  const newOrderPath = initialTableFilter
+    ? `/orders/create?table=${initialTableFilter}&tableNumber=${encodeURIComponent(tableName)}`
+    : '/orders/create';
+
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Orders"
-        subtitle="Track live dine-in and takeaway orders, update status, or reprint KOTs."
-        right={
+        title={initialTableFilter && tableName ? `Orders · Table ${tableName}` : 'Orders'}
+        right={canCreateOrders ? (
           <Link
-            to="/orders/create"
-            className="inline-flex items-center justify-center rounded-lg bg-brand-600 px-3.5 py-2 text-sm font-medium text-white transition hover:bg-brand-700"
+            to={newOrderPath}
+            className="inline-flex min-h-10 items-center rounded-lg bg-brand-600 px-4 text-sm font-semibold text-white hover:bg-brand-700"
           >
-            New Order
+            + New order
           </Link>
-        }
+        ) : null}
       />
 
-      <Panel
-        title="Filter Orders"
-        subtitle="Narrow down by order number, table, status, or service type."
-      >
-        <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-5">
+      <section className="app-card space-y-3 p-4 sm:p-5" aria-label="Order filters">
+        <div className="flex flex-wrap gap-1.5" aria-label="Order status">
+          {['', ...orderStages].map((status) => (
+            <button
+              key={status}
+              type="button"
+              aria-pressed={filters.status === status}
+              onClick={() => setFilters((previous) => ({ ...previous, status }))}
+              className={`min-h-9 rounded-lg px-3 text-sm font-medium transition-colors ${
+                filters.status === status ? 'bg-brand-50 text-brand-700 ring-1 ring-inset ring-brand-200' : 'text-slate-600 hover:bg-slate-100'
+              }`}
+            >
+              {status ? statusLabels[status] || status : 'All orders'}
+            </button>
+          ))}
+        </div>
+        <div className="grid items-start gap-2 sm:grid-cols-[minmax(0,1fr)_10rem_10rem_auto]">
           <Input
-            label="Search"
-            placeholder="Order number or item"
+            type="search"
+            aria-label="Search orders"
+            placeholder="Search order number or item"
             value={filters.search}
-            onChange={(e) => setFilters((p) => ({ ...p, search: e.target.value }))}
+            onChange={(event) => setFilters((previous) => ({ ...previous, search: event.target.value }))}
           />
           <Select
-            label="Status"
-            value={filters.status}
-            options={[{ label: 'All Statuses', value: '' }, ...ORDER_STATUSES.map((x) => ({ label: x, value: x }))]}
-            onChange={(e) => setFilters((p) => ({ ...p, status: e.target.value }))}
-          />
-          <Select
-            label="Type"
+            aria-label="Service type"
             value={filters.orderType}
-            options={[{ label: 'All Types', value: '' }, ...ORDER_TYPES.map((x) => ({ label: x, value: x }))]}
-            onChange={(e) => setFilters((p) => ({ ...p, orderType: e.target.value }))}
+            options={[{ label: 'All service types', value: '' }, ...ORDER_TYPES.map((value) => ({
+              label: value === 'DINE_IN' ? 'Dine-in' : 'Takeaway', value
+            }))]}
+            onChange={(event) => setFilters((previous) => ({ ...previous, orderType: event.target.value }))}
           />
           <Select
-            label="Table"
-            value={filters.table}
+            aria-label="Filter by table"
+            value={initialTableFilter}
             options={[
-              { label: 'All Tables', value: '' },
+              { label: 'All tables', value: '' },
+              ...(initialTableFilter && !selectedTable ? [{ label: tableName || 'Selected table', value: initialTableFilter }] : []),
               ...tables.map((table) => ({ label: table.tableNumber, value: table._id }))
             ]}
-            onChange={(e) => setFilters((p) => ({ ...p, table: e.target.value }))}
+            onChange={(event) => changeTable(event.target.value)}
           />
-          <div className="flex items-end">
-            <Button
-              className="min-h-11 w-full"
-              onClick={async () => {
-                const params = new URLSearchParams();
-                if (filters.table) {
-                  params.set('table', filters.table);
-                  if (selectedTable?.tableNumber) params.set('tableNumber', selectedTable.tableNumber);
-                }
-                setSearchParams(params, { replace: true });
-                await load(filters);
-              }}
-            >
-              Apply Filters
-            </Button>
-          </div>
+          {hasFilters ? <Button variant="neutral" onClick={clearFilters}>Clear filters</Button> : null}
         </div>
-      </Panel>
+      </section>
 
-      <Panel
-        title="Orders"
-        subtitle="Live order history with station ticket reprint and service actions."
-        right={
-          <div className="grid grid-cols-2 gap-2 text-right sm:flex sm:flex-wrap sm:justify-end">
-            {[
-              ['Total', orderStats.total, 'bg-slate-50 text-slate-800'],
-              ['Active', orderStats.active, 'bg-amber-50 text-amber-800'],
-              ['Completed', orderStats.completed, 'bg-emerald-50 text-emerald-800'],
-              ['Sales', currency(orderStats.revenue), 'bg-cyan-50 text-cyan-800']
-            ].map(([label, value, tone]) => (
-              <div key={label} className={`rounded-2xl border border-white px-4 py-2 shadow-sm ${tone}`}>
-                <p className="text-[11px] font-bold uppercase tracking-wide opacity-70">{label}</p>
-                <p className="text-base font-extrabold">{value}</p>
-              </div>
-            ))}
-          </div>
-        }
-      >
-        {actionError ? (
-          <div className="mb-3 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm font-medium text-rose-700">
-            {actionError}
+      {actionError || loadError ? (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+          {actionError || loadError}
+          {loadError ? <Button size="sm" variant="neutral" onClick={() => load().catch(() => {})}>Retry</Button> : null}
+        </div>
+      ) : null}
+
+      <section aria-label="Order list" aria-busy={loading}>
+        <p role="status" className="mb-3 text-sm text-slate-500">
+          {loading ? 'Loading orders…' : `${visibleOrders.length} ${visibleOrders.length === 1 ? 'order' : 'orders'}`}
+        </p>
+        {!loading && !loadError && !visibleOrders.length ? (
+          <div className="app-card p-8 text-center">
+            <p className="font-semibold text-slate-800">{hasFilters ? 'No orders match these filters' : 'No orders yet'}</p>
+            {hasFilters ? <Button variant="neutral" className="mt-3" onClick={clearFilters}>Clear filters</Button> : null}
           </div>
         ) : null}
-        {filters.table ? (
-          <div className="mb-3 rounded-xl border border-sky-200 bg-sky-50 p-3">
-            <p className="text-sm font-semibold text-sky-900">
-              Viewing orders for table {selectedTable?.tableNumber || initialTableLabel || 'selected table'}
-            </p>
-            <div className="mt-2 flex flex-wrap gap-2">
-              <Link
-                to={`/orders/create?table=${filters.table}&tableNumber=${encodeURIComponent(selectedTable?.tableNumber || initialTableLabel || '')}`}
-                className="inline-flex items-center justify-center rounded-lg bg-emerald-600 px-3 py-2 text-sm font-semibold text-white transition hover:bg-emerald-700"
-              >
-                New Order For This Table
-              </Link>
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={async () => {
-                  setFilters((prev) => ({ ...prev, table: '' }));
-                  setSearchParams({}, { replace: true });
-                  await load({ ...filters, table: '' });
-                }}
-              >
-                Clear Table Filter
-              </Button>
+        <div className="space-y-7">
+          {orderGroups.map(({ stage, label, orders: groupOrders }) => (
+            <div key={stage || filters.status} className="space-y-3">
+              {label ? (
+                <div className="flex items-center gap-2 border-b border-slate-200 pb-2">
+                  <h2 className="text-sm font-semibold text-slate-900">{label}</h2>
+                  <span className="rounded-full bg-slate-200/65 px-2 py-0.5 text-xs tabular-nums text-slate-600">{groupOrders.length}</span>
+                </div>
+              ) : null}
+              <div className="grid gap-4 md:grid-cols-2 2xl:grid-cols-3">
+                {groupOrders.map((order) => {
+                  const status = order.status === 'SERVED' && order.orderType === 'TAKEAWAY' ? 'PACKED' : order.status;
+                  const label = status === 'PACKED' ? 'Packed' : status === 'SERVED' ? 'Served' : statusLabels[status];
+                  const showOrderStatus = order.paymentStatus !== 'PAID' || status !== 'COMPLETED';
+
+                  return (
+                    <article key={order._id} className="app-card flex min-w-0 flex-col gap-3 p-4 sm:p-5">
+                      <header className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <h3 className="break-words font-semibold text-slate-900">{order.orderNumber}</h3>
+                          <p className="mt-0.5 text-sm text-slate-600">
+                            {order.orderType === 'TAKEAWAY' ? 'Takeaway' : order.table?.tableNumber ? `Table ${order.table.tableNumber}` : 'Dine-in'}
+                          </p>
+                        </div>
+                        <p className="shrink-0 text-sm font-semibold tabular-nums text-slate-900">{currency(order.total)}</p>
+                      </header>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {showOrderStatus ? <StatusBadge value={status} label={label} /> : null}
+                        {order.paymentStatus ? <StatusBadge value={order.paymentStatus} label={paymentLabels[order.paymentStatus]} /> : null}
+                      </div>
+                      <p className="text-xs text-slate-500">
+                        {formatDateTime(order.createdAt)} · {attendedByLabel(order)}
+                      </p>
+                      {renderItemProgress(order)}
+                      {renderOrderActions(order)}
+                    </article>
+                  );
+                })}
+              </div>
             </div>
-          </div>
-        ) : null}
-
-        <div className="hidden overflow-hidden rounded-2xl border border-brand-100 bg-white shadow-sm md:block">
-          <div className="overflow-x-auto">
-          <table className="w-full min-w-[1280px] text-sm">
-            <colgroup>
-              <col className="w-[13%]" />
-              <col className="w-[8%]" />
-              <col className="w-[13%]" />
-              <col className="w-[26%]" />
-              <col className="w-[10%]" />
-              <col className="w-[10%]" />
-              <col className="w-[11%]" />
-              <col className="w-[9%]" />
-            </colgroup>
-            <thead className="bg-slate-50 text-left text-xs font-medium uppercase tracking-wider text-slate-500">
-              <tr>
-                <th className="px-4 py-4">Order</th>
-                <th className="px-4 py-4">Service</th>
-                <th className="px-4 py-4">Attended By</th>
-                <th className="px-4 py-4">Ordered Items</th>
-                <th className="px-4 py-4 text-right">Total</th>
-                <th className="px-4 py-4">Status</th>
-                <th className="px-4 py-4">Created</th>
-                <th className="px-4 py-4 text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-brand-100/70">
-              {orders.map((order) => (
-                <tr key={order._id} className="align-top transition hover:bg-brand-50/35">
-                  <td className="px-4 py-4">
-                    <p className="font-display text-base font-bold text-slate-900">{order.orderNumber}</p>
-                    <p className="mt-1 text-xs font-semibold uppercase tracking-wide text-slate-400">
-                      {order.items.length} item{order.items.length === 1 ? '' : 's'}
-                    </p>
-                  </td>
-                  <td className="px-4 py-4">
-                    <div className="space-y-2">
-                      <span className="inline-flex rounded-full bg-slate-100 px-3 py-1 text-xs font-bold text-slate-700">
-                        {order.orderType.replaceAll('_', ' ')}
-                      </span>
-                      <p className="text-sm font-bold text-slate-900">{order.table?.tableNumber || 'No table'}</p>
-                    </div>
-                  </td>
-                  <td className="max-w-[220px] px-4 py-4">
-                    <p className="font-semibold text-slate-800">{attendedByLabel(order).replace(/\s\([^)]+\)$/, '')}</p>
-                    <p className="mt-1 text-xs font-semibold uppercase tracking-wide text-slate-400">
-                      {order.createdBy?.role ? String(order.createdBy.role).replaceAll('_', ' ') : 'Staff'}
-                    </p>
-                  </td>
-                  <td className="px-4 py-4">
-                    {renderItemProgress(order)}
-                  </td>
-                  <td className="px-4 py-4 text-right">
-                    <p className="font-display text-base font-extrabold text-slate-900">{currency(order.total)}</p>
-                  </td>
-                  <td className="px-4 py-4">
-                    <StatusBadge value={order.orderType === 'TAKEAWAY' && order.status === 'SERVED' ? 'PACKED' : order.status} />
-                  </td>
-                  <td className="px-4 py-4">
-                    <p className="font-semibold text-slate-700">{formatDateTime(order.createdAt)}</p>
-                  </td>
-                  <td className="px-4 py-4">
-                    <div className="flex justify-end">{renderOrderActions(order)}</div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          </div>
-          {!orders.length ? <p className="p-5 text-center text-sm text-slate-500">No orders found</p> : null}
-        </div>
-
-        <div className="space-y-3 md:hidden">
-          {orders.map((order) => (
-            <article key={order._id} className="rounded-2xl border border-brand-100 bg-white p-4 shadow-sm">
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <p className="font-display text-base font-bold text-slate-900">{order.orderNumber}</p>
-                  <p className="mt-1 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                    {order.orderType.replaceAll('_', ' ')} {order.table?.tableNumber ? `· ${order.table.tableNumber}` : ''}
-                  </p>
-                </div>
-                <StatusBadge value={order.orderType === 'TAKEAWAY' && order.status === 'SERVED' ? 'PACKED' : order.status} />
-              </div>
-
-              <div className="mt-3 grid grid-cols-2 gap-2 text-sm">
-                <div className="rounded-xl bg-slate-50 p-3">
-                  <p className="text-xs font-bold uppercase text-slate-400">Attended</p>
-                  <p className="mt-1 font-semibold text-slate-800">{attendedByLabel(order)}</p>
-                </div>
-                <div className="rounded-xl bg-brand-50 p-3 text-right">
-                  <p className="text-xs font-bold uppercase text-brand-500">Total</p>
-                  <p className="mt-1 font-display text-lg font-extrabold text-brand-800">{currency(order.total)}</p>
-                </div>
-              </div>
-              <p className="mt-2 text-xs font-medium text-slate-500">{formatDateTime(order.createdAt)}</p>
-
-              {renderItemProgress(order, true)}
-
-              {renderOrderActions(order, true)}
-            </article>
           ))}
-          {!orders.length ? <p className="rounded-xl bg-white p-5 text-center text-sm text-slate-500">No orders found</p> : null}
         </div>
-      </Panel>
+      </section>
       {cancellationOrder ? (
         <OrderCancellationDialog
           order={cancellationOrder}

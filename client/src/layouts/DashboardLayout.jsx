@@ -12,7 +12,7 @@ const DashboardLayout = () => {
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
       <BackgroundPrintProcessor />
-      <Sidebar user={user} userRole={user?.role} open={sidebarOpen} onClose={() => setSidebarOpen(false)} />
+      <Sidebar userRole={user?.role} open={sidebarOpen} onClose={() => setSidebarOpen(false)} />
 
       <div className="min-w-0 lg:pl-64">
         <Topbar user={user} onMenu={() => setSidebarOpen(true)} onLogout={logout} />

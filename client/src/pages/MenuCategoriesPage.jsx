@@ -11,9 +11,7 @@ import Button from '../components/ui/Button';
 
 const categoryTabs = [
   { label: 'Food Categories', value: 'FOOD' },
-  { label: 'Drink Categories', value: 'DRINK' },
-  { label: 'Smoke Categories', value: 'SMOKE' },
-  { label: 'Combo Platter Categories', value: 'COMBO_PLATTER' }
+  { label: 'Drink Categories', value: 'DRINK' }
 ];
 const drinkPresetCategories = [
   { name: 'Hot Beverages', description: 'Tea, coffee, hot chocolate and warm drink items' },
@@ -93,7 +91,7 @@ const MenuCategoriesPage = () => {
     <div className="space-y-5">
       <PageHeader
         title="Menu Categories"
-        subtitle="Organize categories for food, drinks, smoke, and combo platters."
+        subtitle="Organize categories for food and drinks."
         right={
           <>
             {activeMenuType === 'DRINK' ? (

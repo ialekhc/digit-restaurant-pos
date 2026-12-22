@@ -20,9 +20,7 @@ const initialState = {
 const activeFlowStatuses = ['PENDING', 'PREPARING', 'READY', 'SERVED'];
 const orderMenuTabs = [
   { label: 'Food', value: 'FOOD' },
-  { label: 'Drinks', value: 'DRINK' },
-  { label: 'Smoke', value: 'SMOKE' },
-  { label: 'Combos', value: 'COMBO_PLATTER' }
+  { label: 'Drinks', value: 'DRINK' }
 ];
 
 const getMenuType = (item) => item.menuType || (item.kitchenSection === 'BAR' ? 'DRINK' : 'FOOD');
@@ -31,9 +29,7 @@ const getCategoryName = (item) => item.category?.name || 'Uncategorized';
 
 const menuTypeLabels = {
   FOOD: 'Food',
-  DRINK: 'Drink',
-  SMOKE: 'Smoke',
-  COMBO_PLATTER: 'Combo Platter'
+  DRINK: 'Drink'
 };
 
 const orderItemSortOptions = [
@@ -44,7 +40,7 @@ const orderItemSortOptions = [
   { label: 'Price: High–Low', value: 'price-desc' }
 ];
 
-const formatOrderType = (type) => String(type || '').replaceAll('_', ' ');
+const formatOrderType = (type) => type === 'DINE_IN' ? 'Dine-in' : 'Takeaway';
 
 const OrderCreatePage = () => {
   const [searchParams] = useSearchParams();
@@ -52,11 +48,13 @@ const OrderCreatePage = () => {
   const tableNumberFromUrl = searchParams.get('tableNumber') || '';
   const orderFromUrl = searchParams.get('order') || '';
   const didApplyTableContext = useRef(false);
+  const ticketRef = useRef(null);
 
   const [tables, setTables] = useState([]);
   const [customers, setCustomers] = useState([]);
   const [menuItems, setMenuItems] = useState([]);
   const [orders, setOrders] = useState([]);
+  const [ordersLoaded, setOrdersLoaded] = useState(false);
   const [enabledFeatures, setEnabledFeatures] = useState(new Set());
   const [orderState, setOrderState] = useState(initialState);
   const [activeMenuType, setActiveMenuType] = useState('FOOD');
@@ -83,6 +81,7 @@ const OrderCreatePage = () => {
     setCustomers(customerResult.status === 'fulfilled' ? customerResult.value : []);
     setMenuItems(menuResult.status === 'fulfilled' ? menuResult.value : []);
     setOrders(orderResult.status === 'fulfilled' ? orderResult.value : []);
+    setOrdersLoaded(orderResult.status === 'fulfilled');
     setEnabledFeatures(new Set(planResult.status === 'fulfilled' ? planResult.value?.enabledFeatureKeys || [] : []));
 
     const requiredFailures = [
@@ -128,15 +127,14 @@ const OrderCreatePage = () => {
   useEffect(() => {
     if (!targetOrderId) return;
     const target = orders.find((order) => order._id === targetOrderId);
-    if (!target || !activeFlowStatuses.includes(target.status)) {
-      setTargetOrderId('');
-      return;
-    }
+    if (!target || !activeFlowStatuses.includes(target.status)) return;
     const targetTableId = target.table?._id || target.table || '';
-    if (targetTableId && targetTableId !== orderState.table) {
-      setOrderState((prev) => ({ ...prev, orderType: target.orderType, table: targetTableId }));
-    }
-  }, [orderState.table, orders, targetOrderId]);
+    setOrderState((prev) => (
+      prev.orderType === target.orderType && prev.table === targetTableId
+        ? prev
+        : { ...prev, orderType: target.orderType, table: targetTableId }
+    ));
+  }, [orders, targetOrderId]);
 
   const orderTypeOptions = useMemo(() => {
     if (!enabledFeatures.size) return ORDER_TYPES;
@@ -148,19 +146,19 @@ const OrderCreatePage = () => {
   }, [enabledFeatures]);
 
   useEffect(() => {
-    if (!orderTypeOptions.length) return;
+    if (targetOrderId || !orderTypeOptions.length) return;
     if (!orderTypeOptions.includes(orderState.orderType)) {
       setOrderState((prev) => ({ ...prev, orderType: orderTypeOptions[0] }));
     }
-  }, [orderTypeOptions, orderState.orderType]);
+  }, [orderTypeOptions, orderState.orderType, targetOrderId]);
 
   const subtotal = useMemo(() => {
     return items.reduce((sum, item) => sum + item.price * item.quantity, 0);
   }, [items]);
 
   const total = useMemo(() => {
-    return Math.max(0, subtotal - Number(orderState.discount || 0));
-  }, [subtotal, orderState.discount]);
+    return Math.max(0, subtotal - (targetOrderId ? 0 : Number(orderState.discount || 0)));
+  }, [subtotal, orderState.discount, targetOrderId]);
 
   const totalItemCount = useMemo(() => {
     return items.reduce((sum, item) => sum + Number(item.quantity || 0), 0);
@@ -284,7 +282,7 @@ const OrderCreatePage = () => {
       return;
     }
 
-    if (orderState.orderType === 'DINE_IN' && !orderState.table) {
+    if (!targetOrderId && orderState.orderType === 'DINE_IN' && !orderState.table) {
       setError('Please select a table for a dine-in order.');
       return;
     }
@@ -300,22 +298,23 @@ const OrderCreatePage = () => {
             items,
             discount: Number(orderState.discount || 0)
           });
-      const printResult = await printCreatedOrderJobs(created.printJobs || []);
-      const printed = printResult.totalCount > 0 && printResult.printedCount === printResult.totalCount;
-      if (!printed) {
-        setError(
-          `Order ${created.orderNumber} was saved, but KOT printing failed. ${printResult.errorMessage || 'Use Retry Print in Print Station.'}`
-        );
-      }
       setItems([]);
       setExpandedNoteIdx(null);
       setOrderState((prev) => ({
         ...prev,
         discount: 0
       }));
-      setSuccess(
-        `Order ${created.orderNumber} ${targetOrderId ? 'updated with new items' : 'created'}${printed ? ' and KOT printed' : ''}.`
-      );
+      setSuccess(`Order ${created.orderNumber} ${targetOrderId ? 'updated' : 'placed'}.`);
+      try {
+        const printResult = await printCreatedOrderJobs(created.printJobs || []);
+        if (!printResult.totalCount) {
+          setError('Order saved. No active printer is configured for its kitchen ticket.');
+        } else if (printResult.printedCount !== printResult.totalCount) {
+          setError('The kitchen ticket could not print. Retry it from Print Station.');
+        }
+      } catch {
+        setError('The kitchen ticket could not print. Retry it from Print Station.');
+      }
       await load();
     } catch (err) {
       setError(err.response?.data?.message || 'Failed to create order');
@@ -325,32 +324,103 @@ const OrderCreatePage = () => {
   };
 
   const selectedTableName =
-    tables.find((table) => table._id === orderState.table)?.tableNumber || tableNumberFromUrl || '';
+    tables.find((table) => table._id === orderState.table)?.tableNumber
+    || (orderState.table && orderState.table === tableFromUrl ? tableNumberFromUrl : '');
+  const targetOrder = orders.find((order) => order._id === targetOrderId && activeFlowStatuses.includes(order.status));
+  const isAddingToOrder = Boolean(targetOrderId);
+  const needsTable = !isAddingToOrder && orderState.orderType === 'DINE_IN' && !orderState.table;
+  const canSubmit = items.length > 0 && !saving && !needsTable && (!isAddingToOrder || targetOrder);
+  const changeService = (orderType) => {
+    setTargetOrderId('');
+    setOrderState((prev) => ({
+      ...prev,
+      orderType,
+      table: orderType === 'TAKEAWAY' ? '' : prev.table
+    }));
+  };
 
   return (
     <div className="space-y-5 pb-20 lg:pb-0">
       <PageHeader
-        title="New Order"
-        subtitle="Tap items to build the order, then send directly to kitchen and bar."
+        title={isAddingToOrder ? 'Add items' : 'New Order'}
         right={
-          <>
-            {orderState.table ? (
-              <Link
-                to={`/orders?table=${orderState.table}&tableNumber=${encodeURIComponent(selectedTableName)}`}
-                className="inline-flex items-center rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
-              >
-                Table {selectedTableName} Orders
-              </Link>
-            ) : null}
-            <Link
-              to="/kitchen"
-              className="inline-flex items-center rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
-            >
-              Kitchen Queue
-            </Link>
-          </>
+          <Link
+            to={orderState.table
+              ? `/orders?table=${orderState.table}&tableNumber=${encodeURIComponent(selectedTableName)}`
+              : '/orders'}
+            className="inline-flex min-h-10 items-center rounded-lg border border-slate-200 bg-white px-3.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+          >
+            {orderState.table ? `Table ${selectedTableName} orders` : 'View orders'}
+          </Link>
         }
       />
+
+      <fieldset disabled={saving} className="app-card flex min-w-0 flex-wrap items-end gap-3 p-3 sm:p-4">
+        {orderFromUrl && isAddingToOrder ? (
+          <div>
+            <p className="font-semibold text-slate-900">{targetOrder?.orderNumber || 'Selected order'}</p>
+            <p className="text-sm text-slate-600">
+              {targetOrder ? (selectedTableName ? `Table ${selectedTableName}` : formatOrderType(targetOrder.orderType)) : 'Check whether this order is still open.'}
+            </p>
+            {!targetOrder && ordersLoaded ? (
+              <p role="alert" className="mt-1 text-sm text-rose-700">This order is no longer open for additions.</p>
+            ) : null}
+          </div>
+        ) : (
+          <>
+            <div>
+              <p className="mb-1.5 text-sm font-medium text-slate-700">Service type</p>
+              <div className="inline-flex gap-1 rounded-lg bg-slate-100 p-1">
+                {orderTypeOptions.map((type) => (
+                  <button
+                    key={type}
+                    type="button"
+                    aria-pressed={orderState.orderType === type}
+                    onClick={() => changeService(type)}
+                    className={`min-h-8 rounded-md px-3 text-sm font-medium transition-colors ${
+                      orderState.orderType === type ? 'bg-white text-brand-700 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    {formatOrderType(type)}
+                  </button>
+                ))}
+              </div>
+            </div>
+            {orderState.orderType === 'DINE_IN' ? (
+              <div className="min-w-36 flex-1 sm:max-w-52">
+                <Select
+                  id="order-table"
+                  label="Table"
+                  value={orderState.table}
+                  options={[{ label: 'Choose a table', value: '' }].concat(selectableTables.map((table) => ({
+                    label: `Table ${table.tableNumber}${table.status === 'OCCUPIED' ? ' · Occupied' : ''}`,
+                    value: table._id
+                  })))}
+                  onChange={(event) => {
+                    setTargetOrderId('');
+                    setOrderState((prev) => ({ ...prev, table: event.target.value }));
+                  }}
+                />
+              </div>
+            ) : null}
+            {orderState.orderType === 'DINE_IN' && selectedTableActiveOrders.length ? (
+              <div className="w-full sm:w-auto">
+                <Select
+                  label="Send items to"
+                  value={targetOrderId}
+                  options={[
+                    { value: '', label: 'A new order' },
+                    ...selectedTableActiveOrders.map((order) => ({
+                      value: order._id, label: `Existing order ${order.orderNumber}`
+                    }))
+                  ]}
+                  onChange={(event) => setTargetOrderId(event.target.value)}
+                />
+              </div>
+            ) : null}
+          </>
+        )}
+      </fieldset>
 
       <div className="grid items-start gap-5 lg:grid-cols-12 lg:gap-6">
         {/* Left: Menu Browser */}
@@ -364,6 +434,7 @@ const OrderCreatePage = () => {
                     <button
                       key={tab.value}
                       type="button"
+                      aria-pressed={active}
                       onClick={() => changeMenuType(tab.value)}
                       className={`rounded-md px-3.5 py-1.5 text-sm font-medium transition ${
                         active
@@ -385,11 +456,13 @@ const OrderCreatePage = () => {
             <div className="mt-4 grid gap-3 sm:grid-cols-[minmax(0,1fr)_180px]">
               <Input
                 type="search"
+                aria-label="Search menu"
                 placeholder={`Search ${menuTypeLabels[activeMenuType]?.toLowerCase() || 'menu'} items...`}
                 value={menuSearchQuery}
                 onChange={(e) => setMenuSearchQuery(e.target.value)}
               />
               <Select
+                aria-label="Sort menu"
                 value={menuSortBy}
                 options={orderItemSortOptions}
                 onChange={(e) => setMenuSortBy(e.target.value)}
@@ -400,8 +473,9 @@ const OrderCreatePage = () => {
               <div className="mt-3 flex flex-wrap gap-1.5">
                 <button
                   type="button"
+                  aria-pressed={!selectedCategory}
                   onClick={() => setSelectedCategory('')}
-                  className={`rounded-full px-3 py-1 text-xs font-medium transition ${
+                  className={`min-h-8 rounded-full px-3 py-1 text-xs font-medium transition ${
                     !selectedCategory
                       ? 'bg-slate-900 text-white'
                       : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
@@ -413,8 +487,9 @@ const OrderCreatePage = () => {
                   <button
                     key={cat.value}
                     type="button"
+                    aria-pressed={selectedCategory === cat.value}
                     onClick={() => setSelectedCategory(cat.value)}
-                    className={`rounded-full px-3 py-1 text-xs font-medium transition ${
+                    className={`min-h-8 rounded-full px-3 py-1 text-xs font-medium transition ${
                       selectedCategory === cat.value
                         ? 'bg-slate-900 text-white'
                         : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
@@ -436,15 +511,17 @@ const OrderCreatePage = () => {
                   No items match your search or category filter.
                 </div>
               ) : (
-                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                <div className="grid gap-2.5 min-[380px]:grid-cols-2 xl:grid-cols-3">
                   {visibleMenuItems.map((item) => {
                     const qtyInCart = cartQtyByMenuId[item._id] || 0;
                     return (
                       <button
                         key={item._id}
                         type="button"
+                        aria-label={`Add ${item.name}, ${currency(item.price)}${qtyInCart ? `, ${qtyInCart} in order` : ''}`}
+                        disabled={saving}
                         onClick={() => quickAddItem(item)}
-                        className={`group relative flex flex-col justify-between rounded-xl border p-3.5 text-left transition ${
+                        className={`group relative flex min-h-24 flex-col justify-between rounded-xl border p-3 text-left transition focus-visible:outline-2 focus-visible:outline-brand-500 disabled:opacity-60 ${
                           qtyInCart > 0
                             ? 'border-brand-400 bg-brand-50/40 ring-1 ring-brand-400/30'
                             : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/60'
@@ -482,7 +559,7 @@ const OrderCreatePage = () => {
         </div>
 
         {/* Right: Sticky Order Ticket */}
-        <div id="order-ticket" className="min-w-0 lg:sticky lg:top-20 lg:col-span-5 xl:col-span-4">
+        <section ref={ticketRef} tabIndex={-1} aria-label="Current order" className="min-w-0 scroll-mt-20 lg:sticky lg:top-20 lg:col-span-5 xl:col-span-4">
           <div className="app-card overflow-hidden">
             <div className="border-b border-slate-200 px-5 py-4">
               <div className="flex items-center justify-between">
@@ -492,82 +569,13 @@ const OrderCreatePage = () => {
                 </span>
               </div>
 
-              {orderTypeOptions.length > 1 ? (
-                <div className="mt-3 grid grid-cols-2 gap-1 rounded-lg bg-slate-100 p-1">
-                  {orderTypeOptions.map((type) => (
-                    <button
-                      key={type}
-                      type="button"
-                      onClick={() => setOrderState((p) => ({ ...p, orderType: type }))}
-                      className={`rounded-md py-1.5 text-xs font-medium transition ${
-                        orderState.orderType === type
-                          ? 'bg-white text-slate-900 shadow-xs'
-                          : 'text-slate-600 hover:text-slate-900'
-                      }`}
-                    >
-                      {formatOrderType(type)}
-                    </button>
-                  ))}
-                </div>
-              ) : null}
-
-              <div className="mt-3 grid gap-2.5 sm:grid-cols-2 xl:grid-cols-1">
-                {orderState.orderType === 'DINE_IN' ? (
-                  <Select
-                    label="Table"
-                    value={orderState.table}
-                    options={[{ label: 'Select table...', value: '' }].concat(
-                      selectableTables.map((t) => {
-                        const activeOrders = orders.filter(
-                          (order) => order.table?._id === t._id && activeFlowStatuses.includes(order.status)
-                        ).length;
-                        return {
-                          label: `Table ${t.tableNumber} · ${t.status}${activeOrders ? ` (${activeOrders} active)` : ''}`,
-                          value: t._id
-                        };
-                      })
-                    )}
-                    onChange={(e) => {
-                      setTargetOrderId('');
-                      setOrderState((p) => ({ ...p, table: e.target.value }));
-                    }}
-                  />
-                ) : null}
-
-                <Select
-                  label="Customer (optional)"
-                  value={orderState.customer}
-                  options={[{ label: 'Walk-in guest', value: '' }].concat(
-                    customers.map((c) => ({ label: `${c.name} (${c.phone})`, value: c._id }))
-                  )}
-                  onChange={(e) => setOrderState((p) => ({ ...p, customer: e.target.value }))}
-                />
-              </div>
-
-              {orderState.table && selectedTableActiveOrders.length > 0 ? (
-                <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50/70 p-3">
-                  <Select
-                    label={`Table ${selectedTableName} has active orders`}
-                    value={targetOrderId}
-                    options={[
-                      { value: '', label: 'Create a new order' },
-                      ...selectedTableActiveOrders.map((order) => ({
-                        value: order._id,
-                        label: `Add to ${order.orderNumber} (${order.status})`
-                      }))
-                    ]}
-                    onChange={(event) => setTargetOrderId(event.target.value)}
-                    helperText="Adding to an existing order prints an additional KOT."
-                  />
-                </div>
-              ) : null}
             </div>
 
             {/* Cart Items */}
-            <div className="max-h-[340px] divide-y divide-slate-100 overflow-y-auto px-5">
+            <fieldset disabled={saving} className="max-h-[340px] min-w-0 divide-y divide-slate-100 overflow-y-auto px-5">
               {!items.length ? (
                 <div className="py-10 text-center text-sm text-slate-400">
-                  Tap any item on the left to add it to this order.
+                  Add items from the menu to get started.
                 </div>
               ) : (
                 items.map((item, idx) => (
@@ -628,6 +636,7 @@ const OrderCreatePage = () => {
                     {expandedNoteIdx === idx || item.notes ? (
                       <input
                         type="text"
+                        aria-label={`Special instructions for ${item.name}`}
                         placeholder="Special instructions (e.g. less spicy, no ice)"
                         value={item.notes}
                         onChange={(e) => updateItemNote(idx, e.target.value)}
@@ -637,40 +646,56 @@ const OrderCreatePage = () => {
                   </div>
                 ))
               )}
-            </div>
+            </fieldset>
 
             {/* Totals & Action */}
             <div className="border-t border-slate-200 bg-slate-50/70 px-5 py-4">
-              <div className="space-y-2 text-sm">
-                <div className="flex items-center justify-between text-slate-600">
-                  <span>Subtotal</span>
-                  <span className="font-medium text-slate-900 tabular-nums">{currency(subtotal)}</span>
-                </div>
-                <div className="flex items-center justify-between gap-4 text-slate-600">
-                  <span>Discount</span>
-                  <input
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    value={orderState.discount}
-                    onChange={(e) => setOrderState((p) => ({ ...p, discount: e.target.value }))}
-                    className="w-24 rounded-md border border-slate-300 bg-white px-2 py-1 text-right text-sm font-medium text-slate-900 tabular-nums outline-none focus:border-brand-500"
-                    aria-label="Discount"
-                  />
-                </div>
-                <div className="flex items-center justify-between border-t border-slate-200 pt-2.5 text-base font-semibold text-slate-900">
-                  <span>Total</span>
-                  <span className="text-lg text-brand-700 tabular-nums">{currency(total)}</span>
-                </div>
+              {!isAddingToOrder ? (
+                <details className="mb-3">
+                  <summary className="w-fit cursor-pointer rounded py-1 text-sm font-medium text-slate-600 hover:text-slate-900">
+                    Customer and discount
+                  </summary>
+                  <fieldset disabled={saving} className="mt-2 space-y-2">
+                    <Select
+                      label="Customer"
+                      value={orderState.customer}
+                      options={[{ label: 'Walk-in guest', value: '' }].concat(
+                        customers.map((customer) => ({ label: customer.phone ? `${customer.name} (${customer.phone})` : customer.name, value: customer._id }))
+                      )}
+                      onChange={(event) => setOrderState((prev) => ({ ...prev, customer: event.target.value }))}
+                    />
+                    <Input
+                      label="Discount (NPR)"
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={orderState.discount}
+                      onChange={(event) => setOrderState((prev) => ({ ...prev, discount: event.target.value }))}
+                    />
+                  </fieldset>
+                </details>
+              ) : null}
+              <div className="flex items-center justify-between border-t border-slate-200 pt-3 text-base font-semibold text-slate-900">
+                <span>{isAddingToOrder ? 'Items total' : 'Total'}</span>
+                <span className="text-lg tabular-nums text-brand-700">{currency(total)}</span>
               </div>
+              {needsTable && items.length ? (
+                <button
+                  type="button"
+                  className="mt-2 text-sm font-medium text-brand-700 hover:underline"
+                  onClick={() => document.getElementById('order-table')?.focus()}
+                >
+                  Choose a table to place this order
+                </button>
+              ) : null}
 
               {error ? (
-                <div className="mt-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">
+                <div role="alert" className="mt-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">
                   {error}
                 </div>
               ) : null}
               {success ? (
-                <div className="mt-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-700">
+                <div role="status" className="mt-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-700">
                   {success}
                 </div>
               ) : null}
@@ -679,17 +704,13 @@ const OrderCreatePage = () => {
                 className="mt-4 w-full py-2.5"
                 size="lg"
                 onClick={submitOrder}
-                disabled={saving || !items.length}
+                disabled={!canSubmit}
               >
-                {saving
-                  ? 'Saving Order...'
-                  : targetOrderId
-                    ? 'Add Items & Print KOT'
-                    : 'Place Order & Print KOT'}
+                {saving ? 'Saving order…' : isAddingToOrder ? 'Add items to order' : 'Place order'}
               </Button>
             </div>
           </div>
-        </div>
+        </section>
       </div>
 
       {items.length > 0 ? (
@@ -703,9 +724,12 @@ const OrderCreatePage = () => {
             </div>
             <Button
               type="button"
-              onClick={() => document.getElementById('order-ticket')?.scrollIntoView({ behavior: 'smooth' })}
+              onClick={() => {
+                ticketRef.current?.focus({ preventScroll: true });
+                ticketRef.current?.scrollIntoView({ block: 'start' });
+              }}
             >
-              Review Order ↓
+              Review order
             </Button>
           </div>
         </div>

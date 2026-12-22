@@ -1,29 +1,19 @@
-import { Category, CATEGORY_MENU_TYPES } from './Category.js';
+import { Category } from './Category.js';
+import { activeMenuTypeFilter, isRetiredMenuType, MENU_TYPES } from './MenuItem.js';
 import { asyncHandler } from '../../shared/index.js';
 import { ApiError } from '../../shared/index.js';
 import { buildTenantScopedQuery, withTenantFields } from '../auth/index.js';
 
 const normalizeMenuType = (value, fallback = 'FOOD') => {
   const normalized = String(value ?? fallback).trim().toUpperCase();
-  return CATEGORY_MENU_TYPES.includes(normalized) ? normalized : fallback;
+  if (isRetiredMenuType(normalized)) throw new ApiError(400, 'Only food and drink menus are supported');
+  return MENU_TYPES.includes(normalized) ? normalized : fallback;
 };
 
 const buildCategoryMenuTypeFilter = (menuType) => {
   if (menuType === 'DRINK') {
     return {
       $or: [{ menuType: 'DRINK' }]
-    };
-  }
-
-  if (menuType === 'SMOKE') {
-    return {
-      $or: [{ menuType: 'SMOKE' }]
-    };
-  }
-
-  if (menuType === 'COMBO_PLATTER') {
-    return {
-      $or: [{ menuType: 'COMBO_PLATTER' }]
     };
   }
 
@@ -38,12 +28,12 @@ const buildCategoryMenuTypeFilter = (menuType) => {
 
 export const getCategories = asyncHandler(async (req, res) => {
   const { search = '', menuType = '' } = req.query;
-  const andConditions = [];
+  const andConditions = [activeMenuTypeFilter];
 
   if (search) andConditions.push({ name: { $regex: search, $options: 'i' } });
   if (menuType) andConditions.push(buildCategoryMenuTypeFilter(normalizeMenuType(menuType)));
 
-  const query = await buildTenantScopedQuery(req.user, andConditions.length ? { $and: andConditions } : {});
+  const query = await buildTenantScopedQuery(req.user, { $and: andConditions });
   const data = await Category.find(query).sort({ name: 1 });
   res.json({ data });
 });

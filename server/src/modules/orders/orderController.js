@@ -1,5 +1,5 @@
 import { Order } from './Order.js';
-import { MenuItem } from '../menu/index.js';
+import { MenuItem, activeMenuTypeFilter } from '../menu/MenuItem.js';
 import { Table } from '../tables/index.js';
 import { Customer } from '../customers/index.js';
 import { Payment } from '../payments/index.js';
@@ -90,28 +90,11 @@ const allItemsReady = (order) =>
 const allItemsServed = (order) =>
   order.items.every((item) => Number(item.servedQuantity || 0) >= Number(item.quantity || 0));
 
-const includesAny = (value, patterns) => {
-  const normalized = String(value ?? '').trim().toLowerCase();
-  return patterns.some((pattern) => normalized.includes(pattern));
-};
-
-const isInstantServeSmokeItem = (menu) => {
-  const menuType = String(menu.menuType || '').toUpperCase();
-  if (menuType !== 'SMOKE') return false;
-
-  const categoryName = menu.category?.name || '';
-  const itemName = menu.name || '';
-  return includesAny(categoryName, ['cigarette', 'cigar']) || includesAny(itemName, ['cigarette', 'cigar']);
-};
-
 const resolveProductionSection = (menu) => {
   const menuType = String(menu.menuType || '').toUpperCase();
 
   if (menuType === 'DRINK') return 'BAR';
 
-  if (menuType === 'SMOKE') {
-    return 'SMOKE';
-  }
 
   return menu.kitchenSection || 'FOOD';
 };
@@ -138,7 +121,7 @@ const reconcileOrderStatusFromItems = async (order) => {
 };
 
 export const getOrders = asyncHandler(async (req, res) => {
-  const { status = '', orderType = '', table = '', date = '', search = '', kitchenSection = '' } = req.query;
+  const { status = '', orderType = '', table = '', date = '', search = '', kitchenSection = '', includePaymentStatus } = req.query;
 
   const query = {};
   if (status) query.status = status;
@@ -172,7 +155,17 @@ export const getOrders = asyncHandler(async (req, res) => {
 
   await Promise.all(data.map((order) => reconcileOrderStatusFromItems(order)));
 
-  res.json({ data });
+  if (includePaymentStatus !== 'true' || !data.length) return res.json({ data });
+
+  const payments = await Payment.find({ order: { $in: data.map((order) => order._id) } })
+    .select('order paymentStatus');
+  const paymentStatusByOrder = new Map(payments.map((payment) => [String(payment.order), payment.paymentStatus]));
+  res.json({
+    data: data.map((order) => ({
+      ...order.toObject(),
+      paymentStatus: paymentStatusByOrder.get(String(order._id)) ?? null
+    }))
+  });
 });
 
 export const createOrder = asyncHandler(async (req, res) => {
@@ -228,7 +221,7 @@ export const createOrder = asyncHandler(async (req, res) => {
 
   const menuIds = items.map((item) => item.menuItem);
   const menuItems = await MenuItem.find(
-    await buildTenantScopedQuery(req.user, { _id: { $in: menuIds } }, {
+    await buildTenantScopedQuery(req.user, { ...activeMenuTypeFilter, _id: { $in: menuIds } }, {
       userFields: ['createdBy'],
       includeCustomerTenant: true
     })
@@ -249,7 +242,6 @@ export const createOrder = asyncHandler(async (req, res) => {
 
     const preparationStation = stationFromMenu(menu);
     const kitchenSection = stationToKitchenSection(preparationStation) || resolveProductionSection(menu);
-    const instantServe = isInstantServeSmokeItem(menu);
     return {
       menuItem: menu._id,
       menuType: String(menu.menuType || 'FOOD').toUpperCase(),
@@ -262,16 +254,13 @@ export const createOrder = asyncHandler(async (req, res) => {
       specialInstructions: String(item.specialInstructions || item.notes || ''),
       kitchenSection,
       preparationStation,
-      readyQuantity: instantServe ? quantity : 0,
+      readyQuantity: 0,
       servedQuantity: 0
     };
   });
 
   const subtotal = normalizedItems.reduce((sum, item) => sum + item.price * item.quantity, 0);
   const total = Math.max(0, subtotal - Number(discount || 0));
-  const initialStatus = normalizedItems.every((item) => Number(item.readyQuantity || 0) >= Number(item.quantity || 0))
-    ? 'READY'
-    : 'PENDING';
 
   const data = await Order.create(await withTenantFields(req.user, {
     orderNumber: await generateOrderNumber(req.user),
@@ -282,7 +271,7 @@ export const createOrder = asyncHandler(async (req, res) => {
     subtotal,
     discount: Number(discount || 0),
     total,
-    status: initialStatus,
+    status: 'PENDING',
     createdBy: req.user._id
   }));
 
@@ -326,7 +315,7 @@ export const updateOrderStatus = asyncHandler(async (req, res) => {
   if (canKitchenUpdate) {
     await ensureFeatureEnabled(
       FEATURE_KEYS.KITCHEN_DISPLAY_SYSTEM,
-      'Kitchen display is not available in the active plan'
+      'Order preparation is not available in the active plan'
     );
   }
 
@@ -484,7 +473,7 @@ export const addOrderItems = asyncHandler(async (req, res) => {
 
   const menuIds = items.map((item) => item.menuItem);
   const menuItems = await MenuItem.find(
-    await buildTenantScopedQuery(req.user, { _id: { $in: menuIds } }, {
+    await buildTenantScopedQuery(req.user, { ...activeMenuTypeFilter, _id: { $in: menuIds } }, {
       userFields: ['createdBy'],
       includeCustomerTenant: true
     })
@@ -502,7 +491,6 @@ export const addOrderItems = asyncHandler(async (req, res) => {
     }
 
     const preparationStation = stationFromMenu(menu);
-    const instantServe = isInstantServeSmokeItem(menu);
     return {
       menuItem: menu._id,
       menuType: String(menu.menuType || 'FOOD').toUpperCase(),
@@ -515,7 +503,7 @@ export const addOrderItems = asyncHandler(async (req, res) => {
       specialInstructions: String(item.specialInstructions || item.notes || ''),
       kitchenSection: stationToKitchenSection(preparationStation) || resolveProductionSection(menu),
       preparationStation,
-      readyQuantity: instantServe ? quantity : 0,
+      readyQuantity: 0,
       servedQuantity: 0
     };
   });

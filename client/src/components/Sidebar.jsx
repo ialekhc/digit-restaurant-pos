@@ -3,7 +3,6 @@ import { NavLink, useLocation } from 'react-router-dom';
 import { planService } from '../api/services';
 import { FEATURE_KEYS, PERMISSIONS } from '../utils/constants';
 import { usePermissions } from '../hooks/usePermissions';
-import { getReceiptSettings, RECEIPT_SETTINGS_EVENT, RECEIPT_SETTINGS_KEY } from '../utils/receiptSettings';
 
 const navItems = [
   // Super Admin
@@ -22,17 +21,12 @@ const navItems = [
   { path: '/billing', label: 'Billing', icon: 'billing', group: 'Primary', anyPermissions: [PERMISSIONS.PAYMENT_VIEW, PERMISSIONS.PAYMENT_COLLECT], featureKey: FEATURE_KEYS.BASIC_BILLING },
 
   // Collapsible: Kitchen & Displays
-  { path: '/kitchen', label: 'Kitchen Display', icon: 'kitchen', group: 'Displays', anyPermissions: [PERMISSIONS.KITCHEN_VIEW_ORDERS], featureKey: FEATURE_KEYS.KITCHEN_DISPLAY_SYSTEM },
-  { path: '/bar', label: 'Bar Display', icon: 'bar', group: 'Displays', anyPermissions: [PERMISSIONS.KITCHEN_VIEW_ORDERS], featureKey: FEATURE_KEYS.KITCHEN_DISPLAY_SYSTEM },
-  { path: '/smoke-display', label: 'Smoke Display', icon: 'smoke', group: 'Displays', anyPermissions: [PERMISSIONS.KITCHEN_VIEW_ORDERS], featureKey: FEATURE_KEYS.KITCHEN_DISPLAY_SYSTEM },
   { path: '/print-station', label: 'Print Station', icon: 'printer', group: 'Displays', anyPermissions: [PERMISSIONS.KITCHEN_VIEW_ORDERS, PERMISSIONS.PAYMENT_VIEW, PERMISSIONS.ORDER_VIEW], featureKey: FEATURE_KEYS.KITCHEN_DISPLAY_SYSTEM },
 
   // Collapsible: Menu & Stock
   { path: '/menu/categories', label: 'Categories', icon: 'categories', group: 'Menu & Stock', anyPermissions: [PERMISSIONS.MENU_VIEW], featureKey: FEATURE_KEYS.CATEGORY_MANAGEMENT },
   { path: '/menu/items', label: 'Food Menu', icon: 'menu', group: 'Menu & Stock', anyPermissions: [PERMISSIONS.MENU_VIEW], featureKey: FEATURE_KEYS.MENU_MANAGEMENT },
   { path: '/drink/items', label: 'Drinks', icon: 'drink', group: 'Menu & Stock', anyPermissions: [PERMISSIONS.MENU_VIEW], featureKey: FEATURE_KEYS.MENU_MANAGEMENT },
-  { path: '/smoke/items', label: 'Smoke Items', icon: 'smoke', group: 'Menu & Stock', anyPermissions: [PERMISSIONS.MENU_VIEW], featureKey: FEATURE_KEYS.MENU_MANAGEMENT },
-  { path: '/combo-platter/items', label: 'Combo Platters', icon: 'menu', group: 'Menu & Stock', anyPermissions: [PERMISSIONS.MENU_VIEW], featureKey: FEATURE_KEYS.MENU_MANAGEMENT },
   { path: '/inventory', label: 'Inventory', icon: 'inventory', group: 'Menu & Stock', anyPermissions: [PERMISSIONS.INVENTORY_VIEW], featureKey: FEATURE_KEYS.INVENTORY_MANAGEMENT },
   { path: '/purchase-in', label: 'Purchase In', icon: 'purchaseIn', group: 'Menu & Stock', anyPermissions: [PERMISSIONS.PURCHASE_VIEW, PERMISSIONS.PURCHASE_CREATE], featureKey: FEATURE_KEYS.INVENTORY_MANAGEMENT },
   { path: '/purchase-out', label: 'Purchase Out', icon: 'purchaseOut', group: 'Menu & Stock', anyPermissions: [PERMISSIONS.PURCHASE_VIEW, PERMISSIONS.PURCHASE_CREATE], featureKey: FEATURE_KEYS.INVENTORY_MANAGEMENT },
@@ -56,9 +50,6 @@ const iconPaths = {
   users: ['M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2', 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z', 'M22 21v-2a4 4 0 0 0-3-3.87', 'M16 3.13a4 4 0 0 1 0 7.75'],
   orders: ['M8 4h8l1 2h3v15H4V6h3l1-2Z', 'M8 11h8', 'M8 15h6'],
   create: ['M12 5v14', 'M5 12h14'],
-  kitchen: ['M6 3v7', 'M10 3v7', 'M8 10v11', 'M16 3c2 2 2 6 0 8v10'],
-  bar: ['M6 3h12l-1 7a5 5 0 0 1-10 0L6 3Z', 'M12 15v6', 'M9 21h6'],
-  smoke: ['M4 17h10', 'M4 20h10', 'M17 17c2-1 2-3 0-4', 'M19 11c2-2 1-5-2-6'],
   printer: ['M6 9V3h12v6', 'M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2', 'M6 14h12v7H6z'],
   billing: ['M3 6h18v12H3z', 'M3 10h18', 'M7 15h.01', 'M11 15h3'],
   purchaseIn: ['M12 3v12', 'M7 10l5 5 5-5', 'M4 21h16'],
@@ -110,24 +101,15 @@ const ChevronIcon = ({ open }) => (
 );
 
 const APP_NAME = 'Digit POS';
+const RESTAURANT_NAME = 'Darjeeling MoMo RMS';
 
-const getUserVendorName = (user = {}) =>
-  user.vendorName ||
-  user.restaurantName ||
-  user.businessName ||
-  user.tenantName ||
-  user.accessScope?.vendorName ||
-  user.accessScope?.restaurantName ||
-  '';
-
-const Sidebar = ({ user, userRole, open, onClose }) => {
+const Sidebar = ({ userRole, open, onClose }) => {
   const location = useLocation();
   const [enabledFeatures, setEnabledFeatures] = useState(null);
-  const [receiptBusinessName, setReceiptBusinessName] = useState(() => getReceiptSettings().businessName || 'Digit POS');
   const [openGroups, setOpenGroups] = useState({});
   const { hasAnyPermission } = usePermissions();
   const isSuperAdmin = userRole === 'SUPER_ADMIN';
-  const sidebarTitle = isSuperAdmin ? APP_NAME : getUserVendorName(user) || receiptBusinessName || 'Digit POS';
+  const sidebarTitle = isSuperAdmin ? APP_NAME : RESTAURANT_NAME;
 
   const getItemLabel = (item) => {
     if (item.path === '/users' && userRole === 'RESTAURANT_OWNER') return 'My Staff';
@@ -149,24 +131,6 @@ const Sidebar = ({ user, userRole, open, onClose }) => {
 
     return () => {
       mounted = false;
-    };
-  }, []);
-
-  useEffect(() => {
-    const syncReceiptBusinessName = () => {
-      setReceiptBusinessName(getReceiptSettings().businessName || 'Digit POS');
-    };
-
-    const handleStorage = (event) => {
-      if (event.key === RECEIPT_SETTINGS_KEY) syncReceiptBusinessName();
-    };
-
-    window.addEventListener(RECEIPT_SETTINGS_EVENT, syncReceiptBusinessName);
-    window.addEventListener('storage', handleStorage);
-
-    return () => {
-      window.removeEventListener(RECEIPT_SETTINGS_EVENT, syncReceiptBusinessName);
-      window.removeEventListener('storage', handleStorage);
     };
   }, []);
 
@@ -219,9 +183,11 @@ const Sidebar = ({ user, userRole, open, onClose }) => {
       >
         <div className="flex h-16 shrink-0 items-center gap-3 border-b border-slate-200 px-4">
           <img
-            src="/digit-nepal/mark-light.png"
-            alt="Digit Nepal"
-            className="h-8 w-8 shrink-0 rounded-lg object-cover ring-1 ring-slate-200"
+            src={`${import.meta.env.BASE_URL}${isSuperAdmin ? 'digit-nepal/mark-light.png' : 'brandlogo.webp'}`}
+            alt=""
+            className={isSuperAdmin
+              ? 'h-8 w-8 shrink-0 rounded-lg object-cover ring-1 ring-slate-200'
+              : 'h-9 w-11 shrink-0 object-contain'}
           />
           <div className="min-w-0">
             <h1 className="truncate text-sm font-semibold text-slate-900">{sidebarTitle}</h1>

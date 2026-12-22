@@ -1,4 +1,4 @@
-import { MenuItem, MENU_TYPES } from './MenuItem.js';
+import { MenuItem, MENU_TYPES, activeMenuTypeFilter, isRetiredMenuType } from './MenuItem.js';
 import { Category } from './Category.js';
 import { KITCHEN_SECTIONS } from '../../shared/index.js';
 import { asyncHandler } from '../../shared/index.js';
@@ -64,15 +64,13 @@ const normalizeKitchenSection = (value) => {
 const inferKitchenSection = ({ menuType }) => {
   if (menuType === 'DRINK') return 'BAR';
 
-  if (menuType === 'SMOKE') {
-    return 'SMOKE';
-  }
 
   return 'FOOD';
 };
 
 const normalizeMenuType = (value, fallback = 'FOOD') => {
   const normalized = String(value ?? fallback).trim().toUpperCase();
+  if (isRetiredMenuType(normalized)) throw new ApiError(400, 'Only food and drink menus are supported');
   if (MENU_TYPES.includes(normalized)) return normalized;
   return fallback;
 };
@@ -99,7 +97,6 @@ const resolvePreparationStation = (value, kitchenSection, menuType) => {
     return normalizeStation(value);
   }
   if (menuType === 'DRINK') return 'BAR';
-  if (menuType === 'SMOKE') return 'SMOKE';
   return normalizeStation(kitchenSection, 'KITCHEN');
 };
 
@@ -111,18 +108,6 @@ const buildMenuTypeFilter = (menuType) => {
         { menuType: { $exists: false }, kitchenSection: 'BAR' },
         { menuType: null, kitchenSection: 'BAR' }
       ]
-    };
-  }
-
-  if (menuType === 'SMOKE') {
-    return {
-      $or: [{ menuType: 'SMOKE' }]
-    };
-  }
-
-  if (menuType === 'COMBO_PLATTER') {
-    return {
-      $or: [{ menuType: 'COMBO_PLATTER' }]
     };
   }
 
@@ -138,7 +123,7 @@ const buildMenuTypeFilter = (menuType) => {
 export const getMenuItems = asyncHandler(async (req, res) => {
   const { search = '', category = '', available, menuType = '' } = req.query;
 
-  const andConditions = [];
+  const andConditions = [activeMenuTypeFilter];
   if (search) {
     andConditions.push({
       $or: [
@@ -151,7 +136,7 @@ export const getMenuItems = asyncHandler(async (req, res) => {
   if (typeof available !== 'undefined') andConditions.push({ isAvailable: available === 'true' });
   if (menuType) andConditions.push(buildMenuTypeFilter(normalizeMenuType(menuType)));
 
-  const query = await buildTenantScopedQuery(req.user, andConditions.length ? { $and: andConditions } : {}, {
+  const query = await buildTenantScopedQuery(req.user, { $and: andConditions }, {
     includeCustomerTenant: true
   });
 
@@ -167,7 +152,7 @@ export const createMenuItem = asyncHandler(async (req, res) => {
   }
 
   const categoryExists = await Category.findById(category);
-  if (!categoryExists) throw new ApiError(404, 'Category not found');
+  if (!categoryExists || isRetiredMenuType(categoryExists.menuType)) throw new ApiError(404, 'Category not found');
 
   const image = req.file ? `/uploads/${req.file.filename}` : '';
   const resolvedMenuType = resolveMenuType(menuType, kitchenSection, 'FOOD');
@@ -209,6 +194,7 @@ export const importMenuItems = asyncHandler(async (req, res) => {
 
   const shouldReplace = replace === true;
   const requestedMenuType = String(requestedMenuTypeRaw || '').trim().toUpperCase();
+  if (isRetiredMenuType(requestedMenuType)) throw new ApiError(400, 'Only food and drink menus are supported');
   if (shouldReplace && !MENU_TYPES.includes(requestedMenuType)) {
     throw new ApiError(400, 'A valid menuType is required when replacing a menu');
   }
@@ -398,14 +384,14 @@ export const importMenuItems = asyncHandler(async (req, res) => {
 
 export const getMenuItemById = asyncHandler(async (req, res) => {
   const data = await MenuItem.findById(req.params.id).populate('category');
-  if (!data) throw new ApiError(404, 'Menu item not found');
+  if (!data || isRetiredMenuType(data.menuType)) throw new ApiError(404, 'Menu item not found');
   res.json({ data });
 });
 
 export const updateMenuItem = asyncHandler(async (req, res) => {
   const payload = { ...req.body };
   const existingItem = await MenuItem.findById(req.params.id).populate('category');
-  if (!existingItem) throw new ApiError(404, 'Menu item not found');
+  if (!existingItem || isRetiredMenuType(existingItem.menuType)) throw new ApiError(404, 'Menu item not found');
 
   if (typeof payload.isAvailable === 'string') {
     payload.isAvailable = payload.isAvailable === 'true';
@@ -419,8 +405,9 @@ export const updateMenuItem = asyncHandler(async (req, res) => {
   if (resolvedMenuType) {
     let categoryName = existingItem.category?.name || '';
     if (payload.category) {
-      const categoryDoc = await Category.findById(payload.category).select('name');
-      categoryName = categoryDoc?.name || '';
+      const categoryDoc = await Category.findById(payload.category);
+      if (!categoryDoc || isRetiredMenuType(categoryDoc.menuType)) throw new ApiError(404, 'Category not found');
+      categoryName = categoryDoc.name;
     }
     const itemName = payload.name || existingItem.name;
     payload.menuType = resolvedMenuType;
