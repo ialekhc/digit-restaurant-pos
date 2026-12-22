@@ -16,6 +16,7 @@ import { inventoryModule } from './inventory/index.js';
 import { customersModule } from './customers/index.js';
 import { reportsModule } from './reports/index.js';
 import { printingModule } from './printing/index.js';
+import { mobileModule } from './mobile/index.js';
 
 export const registeredModules = [
   authModule,
@@ -28,7 +29,8 @@ export const registeredModules = [
   inventoryModule,
   customersModule,
   reportsModule,
-  printingModule
+  printingModule,
+  mobileModule
 ];
 
 export const createModulesRouter = () => {

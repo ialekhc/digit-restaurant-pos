@@ -43,7 +43,7 @@ export const corsOptions = {
     return callback(error);
   },
   methods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Authorization', 'Content-Type', 'X-Request-ID'],
+  allowedHeaders: ['Authorization', 'Content-Type', 'X-Request-ID', 'x-branch-id', 'x-device-id', 'x-app-version', 'x-platform'],
   exposedHeaders: ['X-Request-ID'],
   maxAge: 86400
 };

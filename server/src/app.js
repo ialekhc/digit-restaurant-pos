@@ -6,7 +6,9 @@ import morgan from 'morgan';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import swaggerUi from 'swagger-ui-express';
 import apiRoutes from './modules/index.js';
+import { openApiSpec } from './config/swagger.js';
 import { errorHandler, notFound } from './middleware/errorHandler.js';
 import {
   apiRateLimiter,
@@ -64,7 +66,17 @@ app.get('/api/health', async (_req, res) => {
   }
 });
 
+app.get('/api/docs.json', (_req, res) => {
+  res.json(openApiSpec);
+});
+
+app.use('/api/docs', swaggerUi.serve, swaggerUi.setup(openApiSpec, {
+  explorer: true,
+  customSiteTitle: 'Digit Restaurant POS — API Docs'
+}));
+
 app.use('/api/auth/login', authRateLimiter);
+app.use('/api/mobile/auth/login', authRateLimiter);
 app.use('/api/public', publicOrderRateLimiter);
 app.use('/api', apiRateLimiter, apiRoutes);
 
